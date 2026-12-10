@@ -5,7 +5,7 @@ import { useMe } from './auth';
 import { todayIst } from './format';
 import { supabase } from './supabase';
 import type {
-  Appraisal, AppraisalCycle, AttentionKind, AttentionRow, Attendance, Badge, BadgeAward, BadgeIconName, DayPart, Employee, Expense, ExpenseCategory, Holiday,
+  Appraisal, AppraisalCycle, AttentionKind, AttentionRow, Attendance, Badge, BadgeAward, Feedback, OneOnOne, PeerFeedbackRow, PeerRequest, BadgeIconName, DayPart, Employee, Expense, ExpenseCategory, Holiday,
   Goal, GoalUpdate, LeaveBalance, LeaveType,
   Notification, Regularisation, ReqKind, Request, TeamRow, WfhBalance,
 } from './types';
@@ -645,7 +645,7 @@ export const useWithdrawClaim = () => useExpenseMutation((id: string) => supabas
 
 // ---------- M8 appraisals + M9 goals (0010) ----------
 
-const APPRAISAL_SELECT = '*, cycle:appraisal_cycles(*), employee:employees!appraisals_employee_id_fkey(full_name, manager_id), reviewer:employees!appraisals_reviewed_by_fkey(full_name)';
+const APPRAISAL_SELECT = '*, cycle:appraisal_cycles(*), employee:employees!appraisals_employee_id_fkey(full_name, manager_id, department), reviewer:employees!appraisals_reviewed_by_fkey(full_name), skipper:employees!appraisals_skip_by_fkey(full_name)';
 
 // RLS: own, the manager line's reports, everyone for HR.
 export function useAppraisals() {
@@ -718,5 +718,60 @@ export function useActiveEmployees() {
     queryKey: ['employees', 'active'],
     queryFn: () => unwrap<Pick<Employee, 'id' | 'full_name' | 'department'>[]>(
       supabase.from('employees').select('id, full_name, department').eq('is_active', true).order('full_name')),
+  });
+}
+
+// ---------- 0011 performance stretch ----------
+
+export const useSubmitSkipReview = () =>
+  useRpcMutation((v: { id: string; text: string }) => supabase.rpc('submit_skip_review', { p_id: v.id, p_text: v.text }), ['appraisals']);
+export const useCalibrate = () =>
+  useRpcMutation((v: { id: string; rating: number; note: string }) =>
+    supabase.rpc('calibrate_rating', { p_id: v.id, p_rating: v.rating, p_note: v.note }), ['appraisals']);
+
+export function usePeerFeedback(appraisalId: string) {
+  return useQuery({
+    queryKey: ['peer', 'for', appraisalId],
+    queryFn: () => unwrap<PeerFeedbackRow[]>(supabase.rpc('peer_feedback_for', { p_appraisal: appraisalId })),
+  });
+}
+export function useMyPeerRequests() {
+  return useQuery({ queryKey: ['peer', 'mine'], queryFn: () => unwrap<PeerRequest[]>(supabase.rpc('my_peer_requests')) });
+}
+export const useRequestPeer = () =>
+  useRpcMutation((v: { appraisalId: string; peerId: string }) =>
+    supabase.rpc('request_peer_feedback', { p_appraisal: v.appraisalId, p_peer: v.peerId }), ['peer']);
+export const useGivePeer = () =>
+  useRpcMutation((v: { id: string; text: string }) => supabase.rpc('give_peer_feedback', { p_id: v.id, p_text: v.text }), ['peer']);
+
+export function useOneOnOnes(employeeId: string) {
+  return useQuery({
+    queryKey: ['one_on_ones', employeeId],
+    queryFn: () => unwrap<OneOnOne[]>(supabase.from('one_on_ones').select('*').eq('employee_id', employeeId).order('month', { ascending: false })),
+  });
+}
+export const useSaveOneOnOne = () =>
+  useRpcMutation((v: { employeeId: string; month: string; notes: string }) =>
+    supabase.rpc('save_one_on_one', { p_employee: v.employeeId, p_month: v.month, p_notes: v.notes }), ['one_on_ones']);
+
+const FEEDBACK_SELECT = '*, giver:employees!feedback_from_id_fkey(full_name), receiver:employees!feedback_to_id_fkey(full_name)';
+// RLS: what I gave, what I got, my reports' (manager line), everyone's for HR.
+export function useFeedback() {
+  return useQuery({
+    queryKey: ['feedback'],
+    queryFn: () => unwrap<Feedback[]>(supabase.from('feedback').select(FEEDBACK_SELECT).order('created_at', { ascending: false }).limit(100)),
+  });
+}
+export const useGiveFeedback = () =>
+  useRpcMutation((v: { to: string; kind: 'praise' | 'suggestion'; text: string }) =>
+    supabase.rpc('give_feedback', { p_to: v.to, p_kind: v.kind, p_text: v.text }), ['feedback']);
+
+// Agreed goals of everyone the caller may see (own, manager line, HR: all), for the team dashboard.
+export type TeamGoal = Goal & { employee: Pick<Employee, 'full_name' | 'department'> };
+export function useTeamGoals() {
+  return useQuery({
+    queryKey: ['goals', 'team'],
+    queryFn: () => unwrap<TeamGoal[]>(
+      supabase.from('goals').select('*, employee:employees!goals_employee_id_fkey(full_name, department)').eq('status', 'agreed')),
   });
 }

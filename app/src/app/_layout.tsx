@@ -62,6 +62,10 @@ function Gate() {
         <Stack.Screen name="goals" options={{ headerShown: true, title: 'Goals' }} />
         <Stack.Screen name="appraisals" options={{ headerShown: true, title: 'Performance' }} />
         <Stack.Screen name="appraisal/[id]" options={{ headerShown: true, title: 'Appraisal' }} />
+        <Stack.Screen name="checkins" options={{ headerShown: true, title: '1:1 check-ins' }} />
+        <Stack.Screen name="feedback" options={{ headerShown: true, title: 'Feedback' }} />
+        <Stack.Screen name="calibration" options={{ headerShown: true, title: 'Calibration' }} />
+        <Stack.Screen name="team-goals" options={{ headerShown: true, title: 'Team goals' }} />
         <Stack.Screen name="profile/[id]" options={{ headerShown: true, title: 'Profile' }} />
         <Stack.Screen name="badge/give" options={{ headerShown: true, title: 'Recognise a colleague' }} />
         <Stack.Screen name="badge/manage" options={{ headerShown: true, title: 'Manage badges' }} />

@@ -5,7 +5,10 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Body, Button, Card, Chip, ErrorText, Field, H2, Label, Loading, Screen } from '../../components/ui';
 import { useMe } from '../../lib/auth';
 import { dateLabel } from '../../lib/format';
-import { useAppraisal, useGoals, useSubmitManagerReview, useSubmitSelfReview } from '../../lib/queries';
+import {
+  useActiveEmployees, useAppraisal, useCalibrate, useGoals, usePeerFeedback, useRequestPeer, useSubmitManagerReview,
+  useSubmitSelfReview, useSubmitSkipReview,
+} from '../../lib/queries';
 import { errorMessage } from '../../lib/supabase';
 import { colors, fonts, radius } from '../../theme';
 import { APPRAISAL_STATUS } from '../../components/appraisalStatus';
@@ -57,6 +60,21 @@ export default function AppraisalForm() {
       <SelfReview id={a.id} text={a.self_review} canWrite={mine && open && a.status === 'self_review'} />
       <ManagerReview id={a.id} text={a.manager_review} rating={a.rating} scale={a.cycle?.scale_max ?? 5}
         by={a.reviewer?.full_name} canWrite={!mine && open && a.status === 'manager_review'} waiting={a.status === 'self_review'} />
+      {a.calibrated_rating != null && (
+        <Card>
+          <H2>Calibrated rating</H2>
+          <Text style={st.rating}>{a.calibrated_rating} / {a.cycle?.scale_max}</Text>
+          <Body muted style={{ fontSize: 13 }}>Manager's rating was {a.rating}. Reason: {a.calibration_note}</Body>
+        </Card>
+      )}
+      {/* Skip-level: anyone above the direct manager, after the manager review (server re-checks). */}
+      {(a.skip_review || (!mine && open && a.status === 'reviewed' && a.employee?.manager_id !== me.id && a.reviewed_by !== me.id)) && (
+        <SkipReview id={a.id} text={a.skip_review} by={a.skipper?.full_name} canWrite={!a.skip_review} />
+      )}
+      {(me.role === 'admin' || me.role === 'super_admin') && !mine && open && a.status === 'reviewed' && (
+        <Calibrate id={a.id} scale={a.cycle?.scale_max ?? 5} />
+      )}
+      <PeerFeedback appraisalId={a.id} employeeId={a.employee_id} mine={mine} open={open} />
     </Screen>
   );
 }
@@ -96,14 +114,7 @@ function ManagerReview({ id, text, rating, scale, by, canWrite, waiting }: {
       {canWrite ? (
         <>
           <Label>Rating</Label>
-          <View style={st.scale}>
-            {Array.from({ length: scale }, (_, i) => i + 1).map((n) => (
-              <Pressable key={n} onPress={() => setPick(n)} accessibilityRole="radio" accessibilityState={{ selected: pick === n }}
-                style={[st.dot, pick === n && { backgroundColor: colors.navy, borderColor: colors.navy }]}>
-                <Text style={[st.dotText, pick === n && { color: colors.white }]}>{n}</Text>
-              </Pressable>
-            ))}
-          </View>
+          <RatingPicker scale={scale} value={pick} onChange={setPick} />
           <Field label="Review" value={draft} onChangeText={setDraft} multiline maxLength={2000} />
           <ErrorText>{error}</ErrorText>
           <Button label="Submit review" loading={save.isPending} onPress={() => {
@@ -124,7 +135,111 @@ function ManagerReview({ id, text, rating, scale, by, canWrite, waiting }: {
   );
 }
 
+function RatingPicker({ scale, value, onChange }: { scale: number; value: number | null; onChange: (n: number) => void }) {
+  return (
+    <View style={st.scale}>
+      {Array.from({ length: scale }, (_, i) => i + 1).map((n) => (
+        <Pressable key={n} onPress={() => onChange(n)} accessibilityRole="radio" accessibilityState={{ selected: value === n }}
+          style={[st.dot, value === n && { backgroundColor: colors.navy, borderColor: colors.navy }]}>
+          <Text style={[st.dotText, value === n && { color: colors.white }]}>{n}</Text>
+        </Pressable>
+      ))}
+    </View>
+  );
+}
+
+function SkipReview({ id, text, by, canWrite }: { id: string; text: string | null; by?: string; canWrite: boolean }) {
+  const save = useSubmitSkipReview();
+  const [draft, setDraft] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <Card>
+      <H2>Skip-level note</H2>
+      {canWrite ? (
+        <>
+          <Field label="Your view as their manager's manager" value={draft} onChangeText={setDraft} multiline maxLength={2000} />
+          <ErrorText>{error}</ErrorText>
+          <Button label="Add skip-level note" loading={save.isPending} onPress={() => {
+            setError(null);
+            if (!draft.trim()) return setError('Please write your note.');
+            save.mutate({ id, text: draft.trim() }, { onError: (e) => setError(errorMessage(e)) });
+          }} />
+        </>
+      ) : (
+        <>
+          <Body>{text}</Body>
+          {by ? <Body muted style={{ fontSize: 12, marginTop: 6 }}>— {by}</Body> : null}
+        </>
+      )}
+    </Card>
+  );
+}
+
+// HR calibration: adjust a reviewed rating with a reason; the manager's rating is kept.
+function Calibrate({ id, scale }: { id: string; scale: number }) {
+  const save = useCalibrate();
+  const [pick, setPick] = useState<number | null>(null);
+  const [note, setNote] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <Card>
+      <H2>Calibrate (HR)</H2>
+      <RatingPicker scale={scale} value={pick} onChange={setPick} />
+      <Field label="Reason" value={note} onChangeText={setNote} multiline maxLength={300} placeholder="In line with similar roles across teams" />
+      <ErrorText>{error}</ErrorText>
+      <Button label="Save calibrated rating" variant="secondary" loading={save.isPending} onPress={() => {
+        setError(null);
+        if (!pick) return setError('Please choose a rating.');
+        if (!note.trim()) return setError('Please add a reason.');
+        save.mutate({ id, rating: pick, note: note.trim() }, { onError: (e) => setError(errorMessage(e)) });
+      }} />
+    </Card>
+  );
+}
+
+// 360° feedback: the person or their manager line asks colleagues; the person reads it without names.
+function PeerFeedback({ appraisalId, employeeId, mine, open }: { appraisalId: string; employeeId: string; mine: boolean; open: boolean }) {
+  const q = usePeerFeedback(appraisalId);
+  const people = useActiveEmployees();
+  const ask = useRequestPeer();
+  const [picking, setPicking] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const rows = q.data ?? [];
+  const given = rows.filter((r) => r.status === 'given');
+  if (q.error) return null;   // not allowed to see it
+  return (
+    <Card>
+      <H2>360° feedback</H2>
+      <Body muted style={{ fontSize: 13 }}>{given.length} of {rows.length} colleague{rows.length === 1 ? '' : 's'} replied{mine ? ' · shown without names' : ''}</Body>
+      {given.map((r) => (
+        <View key={r.id} style={st.peer}>
+          <Body>{r.text}</Body>
+          {r.peer_name ? <Body muted style={{ fontSize: 12 }}>— {r.peer_name}</Body> : null}
+        </View>
+      ))}
+      {!mine && rows.filter((r) => r.status === 'pending').map((r) => (
+        <Body key={r.id} muted style={{ fontSize: 12 }}>Waiting: {r.peer_name}</Body>
+      ))}
+      <ErrorText>{error}</ErrorText>
+      {open && (picking ? (
+        (people.data ?? []).filter((p) => p.id !== employeeId).map((p) => (
+          <Pressable key={p.id} style={st.pickRow} accessibilityRole="button" onPress={() => {
+            setError(null);
+            ask.mutate({ appraisalId, peerId: p.id }, { onError: (e) => setError(errorMessage(e)), onSuccess: () => setPicking(false) });
+          }}>
+            <Body>{p.full_name}</Body><Body muted style={{ fontSize: 12 }}>{p.department ?? ''}</Body>
+          </Pressable>
+        ))
+      ) : (
+        <View style={{ marginTop: 10 }}><Button label="Ask a colleague" variant="secondary" onPress={() => setPicking(true)} /></View>
+      ))}
+    </Card>
+  );
+}
+
 const st = StyleSheet.create({
+  peer: { paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: colors.divider },
+  pickRow: { flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.divider },
   link: { fontFamily: fonts.strong, fontSize: 13, color: colors.link },
   goal: { flexDirection: 'row', gap: 10, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: colors.divider },
   scale: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 },

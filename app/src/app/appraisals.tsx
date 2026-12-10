@@ -5,9 +5,10 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { DateField } from '../components/DateField';
 import { Body, Button, Card, Chip, Empty, ErrorText, Field, H2, Label, Loading, Row, Screen, Section, Segmented, s as ui } from '../components/ui';
-import { useMe } from '../lib/auth';
+import { isManagerOrAdmin, useMe } from '../lib/auth';
 import { addDays, dateLabel, todayIst } from '../lib/format';
-import { useActiveEmployees, useAppraisals, useCloseCycle, useCreateCycle, useCycles } from '../lib/queries';
+import { useActiveEmployees, useAppraisals, useCloseCycle, useCreateCycle, useCycles, useGivePeer, useHasReports, useMyPeerRequests } from '../lib/queries';
+import type { PeerRequest } from '../lib/types';
 import { errorMessage } from '../lib/supabase';
 import { APPRAISAL_STATUS } from '../components/appraisalStatus';
 import type { Appraisal } from '../lib/types';
@@ -17,6 +18,8 @@ import { colors, fonts, space } from '../theme';
 export default function Appraisals() {
   const me = useMe();
   const isHr = me.role === 'admin' || me.role === 'super_admin';
+  const { data: hasReports } = useHasReports();
+  const showTeam = isManagerOrAdmin(me, Boolean(hasReports));
   const q = useAppraisals();
   const cycles = useCycles();
   const rows = q.data ?? [];
@@ -26,9 +29,18 @@ export default function Appraisals() {
 
   return (
     <Screen refreshing={q.isRefetching} onRefresh={() => { q.refetch(); cycles.refetch(); }}>
-      <Row onPress={() => router.push('/goals')} style={[ui.card, { paddingHorizontal: 16 }]}>
-        <Body>My goals</Body><Body muted>Agree · update progress</Body>
-      </Row>
+      <View style={[ui.card, { paddingVertical: 4 }]}>
+        <Row onPress={() => router.push('/goals')}><Body>My goals</Body><Body muted>Agree · progress</Body></Row>
+        <Row onPress={() => router.push('/checkins')}><Body>1:1 check-ins</Body><Body muted>Monthly notes</Body></Row>
+        <Row onPress={() => router.push('/feedback')} style={!showTeam ? { borderBottomWidth: 0 } : undefined}>
+          <Body>Feedback</Body><Body muted>Praise · suggestions</Body>
+        </Row>
+        {showTeam && (
+          <Row onPress={() => router.push('/team-goals')} style={{ borderBottomWidth: 0 }}><Body>Team goals</Body><Body muted>Completion</Body></Row>
+        )}
+      </View>
+
+      <PeerRequests />
 
       <Section title="My appraisals" />
       <View style={[ui.card, { paddingVertical: 4 }]}>
@@ -48,6 +60,37 @@ export default function Appraisals() {
 
       {isHr && <Cycles rows={rows} />}
     </Screen>
+  );
+}
+
+// 360° requests waiting for me: answer inline.
+function PeerRequests() {
+  const q = useMyPeerRequests();
+  if (!q.data?.length) return null;
+  return (
+    <>
+      <Section title={`Feedback asked of you · ${q.data.length}`} />
+      {q.data.map((r) => <PeerAnswer key={r.id} r={r} />)}
+    </>
+  );
+}
+
+function PeerAnswer({ r }: { r: PeerRequest }) {
+  const give = useGivePeer();
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  return (
+    <Card>
+      <H2>{r.about}</H2>
+      <Body muted style={{ fontSize: 13 }}>{r.cycle} · they see your words without your name; their manager sees your name.</Body>
+      <Field label="Your feedback" value={text} onChangeText={setText} multiline maxLength={1500} placeholder="What they do well, what would help" />
+      <ErrorText>{error}</ErrorText>
+      <Button label="Send feedback" loading={give.isPending} onPress={() => {
+        setError(null);
+        if (!text.trim()) return setError('Please write your feedback.');
+        give.mutate({ id: r.id, text: text.trim() }, { onError: (e) => setError(errorMessage(e)) });
+      }} />
+    </Card>
   );
 }
 
@@ -91,6 +134,10 @@ function Cycles({ rows }: { rows: Appraisal[] }) {
             </View>
             <Body muted>{dateLabel(c.period_start)} – {dateLabel(c.period_end)} · rating 1–{c.scale_max}</Body>
             <Body muted>{done} of {inCycle.length} reviewed</Body>
+            <Pressable onPress={() => router.push({ pathname: '/calibration', params: { cycle: c.id } })} accessibilityRole="button" hitSlop={8}
+              style={{ marginTop: 8 }}>
+              <Text style={{ fontFamily: fonts.strong, fontSize: 13, color: colors.link }}>Calibration view</Text>
+            </Pressable>
             {c.status === 'open' && (
               <View style={{ marginTop: 10 }}>
                 <Button label="Close cycle" variant="secondary" onPress={() => onClose(c.id, c.name)} loading={close.isPending} />

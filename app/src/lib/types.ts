@@ -96,9 +96,12 @@ export type AppraisalStatus = 'self_review' | 'manager_review' | 'reviewed' | 'c
 export type Appraisal = {
   id: string; cycle_id: string; employee_id: string; self_review: string | null; manager_review: string | null;
   rating: number | null; reviewed_by: string | null; status: AppraisalStatus; self_at: string | null; reviewed_at: string | null;
+  skip_review: string | null; skip_by: string | null; skip_at: string | null;             // 0011
+  calibrated_rating: number | null; calibration_note: string | null; calibrated_by: string | null;
   cycle?: AppraisalCycle;
-  employee?: Pick<Employee, 'full_name' | 'manager_id'>;
+  employee?: Pick<Employee, 'full_name' | 'manager_id' | 'department'>;
   reviewer?: Pick<Employee, 'full_name'> | null;
+  skipper?: Pick<Employee, 'full_name'> | null;
 };
 export type Goal = {
   id: string; employee_id: string; title: string; description: string | null; weight: number;
@@ -106,3 +109,14 @@ export type Goal = {
   agreed_by: string | null; agreed_at: string | null; created_at: string;
 };
 export type GoalUpdate = { id: string; goal_id: string; progress_pct: number; note: string | null; created_at: string };
+
+// 0011 stretch
+export type PeerFeedbackRow = { id: string; peer_name: string | null; text: string | null; status: 'pending' | 'given'; given_at: string | null };
+export type PeerRequest = { id: string; appraisal_id: string; about: string; cycle: string; created_at: string };
+export type OneOnOne = {
+  id: string; employee_id: string; month: string; manager_notes: string | null; employee_notes: string | null; updated_at: string;
+};
+export type Feedback = {
+  id: string; from_id: string; to_id: string; kind: 'praise' | 'suggestion'; text: string; created_at: string;
+  giver?: Pick<Employee, 'full_name'>; receiver?: Pick<Employee, 'full_name'>;
+};
