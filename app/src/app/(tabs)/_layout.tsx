@@ -1,5 +1,5 @@
 import { Tabs } from 'expo-router';
-import { CalendarDays, House, User, Users } from 'lucide-react-native';
+import { Award, CalendarDays, House, User, Users } from 'lucide-react-native';
 
 import { useMe } from '../../lib/auth';
 import { useHasReports } from '../../lib/queries';
@@ -24,6 +24,7 @@ export default function TabsLayout() {
       <Tabs.Screen name="index" options={{ title: 'Home', tabBarIcon: ({ color }) => <House color={color} size={24} strokeWidth={2} /> }} />
       <Tabs.Screen name="requests" options={{ title: 'Requests', tabBarIcon: ({ color }) => <CalendarDays color={color} size={24} strokeWidth={2} /> }} />
       <Tabs.Screen name="team" options={{ title: 'Team', href: showTeam ? undefined : null, tabBarIcon: ({ color }) => <Users color={color} size={24} strokeWidth={2} /> }} />
+      <Tabs.Screen name="badges" options={{ title: 'Badges', tabBarIcon: ({ color }) => <Award color={color} size={24} strokeWidth={2} /> }} />
       <Tabs.Screen name="profile" options={{ title: 'Profile', tabBarIcon: ({ color }) => <User color={color} size={24} strokeWidth={2} /> }} />
     </Tabs>
   );

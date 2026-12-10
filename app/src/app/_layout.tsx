@@ -53,6 +53,8 @@ function Gate() {
         <Stack.Screen name="request/[id]" options={{ headerShown: true, title: 'Request' }} />
         <Stack.Screen name="team/attendance" options={{ headerShown: true, title: 'Team attendance' }} />
         <Stack.Screen name="profile/[id]" options={{ headerShown: true, title: 'Profile' }} />
+        <Stack.Screen name="badge/give" options={{ headerShown: true, title: 'Recognise a colleague' }} />
+        <Stack.Screen name="badge/manage" options={{ headerShown: true, title: 'Manage badges' }} />
       </Stack.Protected>
     </Stack>
   );

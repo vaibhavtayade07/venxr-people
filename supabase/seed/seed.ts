@@ -11,6 +11,13 @@ const LEAVE_TYPES = [
   { name: 'Sick', yearly_quota: 8 },
   { name: 'Earned', yearly_quota: 15 },
 ]; // confirm quotas with HR (PRD open question 3)
+// Starter badges (M4); HR can add more in the app. Inserted once by name; existing badges and HR's edits are left alone.
+const STARTER_BADGES = [
+  { name: 'Star Performer', icon: 'star', description: 'Outstanding work that raised the bar.' },
+  { name: 'Team Player', icon: 'users', description: 'Went out of the way to help teammates.' },
+  { name: 'Innovator', icon: 'lightbulb', description: 'A new idea that made things better.' },
+  { name: 'Client Hero', icon: 'heart', description: 'Delighted a client.' },
+];
 
 type Row = {
   email: string; full_name: string; designation: string; department: string;
@@ -123,6 +130,9 @@ async function main() {
 
   const lt = await db.from('leave_types').upsert(LEAVE_TYPES, { onConflict: 'name' });
   if (lt.error) throw lt.error;
+
+  const bd = await db.from('badges').upsert(STARTER_BADGES, { onConflict: 'name', ignoreDuplicates: true });
+  if (bd.error) throw bd.error;
 
   const teams = new Set(rows.map((r) => r.department)).size;
   console.log(`Done: ${rows.length} employees across ${teams} departments, office "${env('OFFICE_NAME')}" (${lat}, ${lng}, ${radius} m), ${LEAVE_TYPES.length} leave types.`);

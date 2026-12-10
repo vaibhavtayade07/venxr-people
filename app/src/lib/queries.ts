@@ -3,7 +3,10 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMe } from './auth';
 import { todayIst } from './format';
 import { supabase } from './supabase';
-import type { Attendance, DayPart, Employee, LeaveBalance, LeaveType, Notification, ReqKind, Request, TeamRow, WfhBalance } from './types';
+import type {
+  Attendance, Badge, BadgeAward, BadgeIconName, DayPart, Employee, LeaveBalance, LeaveType, Notification, ReqKind, Request,
+  TeamRow, WfhBalance,
+} from './types';
 
 async function unwrap<T>(p: PromiseLike<{ data: T | null; error: unknown }>): Promise<T> {
   const { data, error } = await p;
@@ -261,6 +264,95 @@ export function useHasReports() {
       if (error) throw error;
       return (count ?? 0) > 0;
     },
+  });
+}
+
+export function useDirectory() {
+  return useQuery({
+    queryKey: ['directory'],
+    queryFn: () =>
+      unwrap<Pick<Employee, 'id' | 'full_name' | 'designation' | 'department'>[]>(
+        supabase.from('employees').select('id, full_name, designation, department').eq('is_active', true).order('full_name'),
+      ),
+  });
+}
+
+// ---------- badges (M4) ----------
+
+const AWARD_SELECT =
+  '*, badge:badges(name, icon), employee:employees!badge_awards_employee_id_fkey(full_name), giver:employees!badge_awards_awarded_by_fkey(full_name)';
+
+export function useBadges() {
+  return useQuery({
+    queryKey: ['badges', 'list'],
+    queryFn: () => unwrap<Badge[]>(supabase.from('badges').select('*').eq('is_active', true).order('name')),
+  });
+}
+
+export function useBadgeFeed() {
+  return useQuery({
+    queryKey: ['badges', 'feed'],
+    queryFn: () =>
+      unwrap<BadgeAward[]>(
+        supabase.from('badge_awards').select(AWARD_SELECT).eq('status', 'awarded').order('created_at', { ascending: false }).limit(50),
+      ),
+  });
+}
+
+// Open nominations the caller may decide. RLS already limits rows to own, HR and the nominee's manager chain.
+export function useNominationsToDecide() {
+  const me = useMe();
+  return useQuery({
+    queryKey: ['badges', 'nominations', me.id],
+    queryFn: () =>
+      unwrap<BadgeAward[]>(
+        supabase.from('badge_awards').select(AWARD_SELECT).eq('status', 'nominated')
+          .neq('employee_id', me.id).neq('awarded_by', me.id).order('created_at'),
+      ),
+  });
+}
+
+export function useEmployeeBadges(employeeId: string) {
+  return useQuery({
+    queryKey: ['badges', 'of', employeeId],
+    queryFn: () =>
+      unwrap<BadgeAward[]>(
+        supabase.from('badge_awards').select(AWARD_SELECT).eq('employee_id', employeeId).eq('status', 'awarded')
+          .order('created_at', { ascending: false }),
+      ),
+  });
+}
+
+export function useCanAward() {
+  const me = useMe();
+  return useQuery({ queryKey: ['badges', 'can-award', me.id], queryFn: () => unwrap<boolean>(supabase.rpc('can_award')) });
+}
+
+export function useAwardBadge() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { badgeId: string; employeeId: string; citation: string }) =>
+      unwrap<BadgeAward>(supabase.rpc('award_badge', { p_badge_id: v.badgeId, p_employee_id: v.employeeId, p_citation: v.citation })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['badges'] }),
+  });
+}
+
+export function useDecideNomination() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: string; approve: boolean }) =>
+      unwrap<BadgeAward>(supabase.rpc('decide_nomination', { p_award_id: v.id, p_approve: v.approve })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['badges'] }),
+  });
+}
+
+// HR only (RLS badges_write).
+export function useCreateBadge() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { name: string; icon: BadgeIconName; description: string }) =>
+      unwrap(supabase.from('badges').insert({ name: v.name, icon: v.icon, description: v.description || null })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['badges'] }),
   });
 }
 

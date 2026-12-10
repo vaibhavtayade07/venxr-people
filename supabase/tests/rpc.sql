@@ -43,6 +43,8 @@ declare
   d1 date := make_date(extract(year from ist_today())::int + 1, 3, 1)
              + ((8 - extract(isodow from make_date(extract(year from ist_today())::int + 1, 3, 1))::int) % 7);
   b json;
+  bdg uuid;
+  aw badge_awards;
 begin
   -- 1. distance self-check: 0.01° latitude ≈ 1112 m
   assert round(distance_m(18.5204, 73.8567, 18.5304, 73.8567)) = 1112, 'distance_m self-check';
@@ -246,6 +248,61 @@ begin
   reset role;
   perform pg_temp.login(lead);
   assert wfh_balance(d1)->>'menstrual_limit' is null, 'not eligible -> null limit';
+
+  -- ---------- M4 badges (0005) ----------
+  insert into badges (name, icon, description) values ('T Star', 'star', 'test') returning id into bdg;
+
+  -- 21. an employee's badge is only a nomination; it notifies the nominee's manager
+  perform pg_temp.login(dev);
+  select * into aw from award_badge(bdg, other, 'helped me ship');
+  assert aw.status = 'nominated', 'employee nominates';
+  assert exists (select 1 from notifications where employee_id = ceo and title = 'Badge nomination'), 'manager told';
+
+  -- 22. nominator, nominee and managers outside the chain cannot decide; the chain can
+  begin
+    perform decide_nomination(aw.id, true);
+    raise exception 'FAIL: nominator decided';
+  exception when others then
+    assert sqlerrm = 'You cannot decide this nomination', sqlerrm;
+  end;
+  perform pg_temp.login(lead);
+  begin
+    perform decide_nomination(aw.id, true);
+    raise exception 'FAIL: off-chain manager decided';
+  exception when others then
+    assert sqlerrm = 'Not allowed', sqlerrm;
+  end;
+  perform pg_temp.login(ceo);
+  select * into aw from decide_nomination(aw.id, true);
+  assert aw.status = 'awarded' and aw.decided_by = ceo, 'chain approves nomination';
+  assert exists (select 1 from notifications where employee_id = other and title = 'You received a badge'), 'nominee told';
+
+  -- 23. a manager awards directly; nobody awards themself
+  perform pg_temp.login(lead);
+  select * into aw from award_badge(bdg, dev, 'great sprint');
+  assert aw.status = 'awarded', 'manager awards directly';
+  begin
+    perform award_badge(bdg, lead, 'me');
+    raise exception 'FAIL: self badge';
+  exception when others then
+    assert sqlerrm = 'You cannot give a badge to yourself', sqlerrm;
+  end;
+
+  -- 24. visibility: everyone sees awarded badges, but not other people's open nominations; no direct writes
+  perform pg_temp.login(dev);
+  perform award_badge(bdg, lead, 'nominating my lead');
+  perform pg_temp.login(other);
+  set local role authenticated;
+  assert (select count(*) from badge_awards where status = 'awarded') = 2, 'feed shows awarded';
+  assert (select count(*) from badge_awards where status = 'nominated') = 0, 'open nominations hidden';
+  begin
+    insert into badge_awards (badge_id, employee_id, awarded_by, citation, status)
+    values (bdg, other, dev, 'forged', 'awarded');
+    raise exception 'FAIL: direct insert allowed';
+  exception when others then
+    assert sqlerrm like '%row-level security%' or sqlerrm like '%permission denied%', sqlerrm;
+  end;
+  reset role;
 
   raise notice 'ALL TESTS PASSED';
 end $$;

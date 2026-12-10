@@ -27,6 +27,17 @@ export type Request = {
   leave_type?: Pick<LeaveType, 'name'> | null;
 };
 
+// M4 badges (0005_badges.sql)
+export type BadgeIconName = 'award' | 'star' | 'rocket' | 'heart' | 'zap' | 'trophy' | 'users' | 'lightbulb';
+export type Badge = { id: string; name: string; icon: BadgeIconName; description: string | null; is_active: boolean };
+export type BadgeAward = {
+  id: string; badge_id: string; employee_id: string; awarded_by: string; citation: string;
+  status: 'nominated' | 'awarded' | 'rejected'; decision_note: string | null; created_at: string;
+  badge?: Pick<Badge, 'name' | 'icon'>;
+  employee?: Pick<Employee, 'full_name'>;
+  giver?: Pick<Employee, 'full_name'>;
+};
+
 // From rpc wfh_balance(); menstrual_* are null when the employee is not eligible.
 export type WfhBalance = {
   month: string; wfh_used: number; wfh_limit: number;

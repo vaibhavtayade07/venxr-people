@@ -583,6 +583,14 @@ Decided 10 Dec 2026 (PE with HR input): limits are constants in `0004_wfh_limits
 - Employee can **nominate** (status `nominated`); the nominee's manager approves → `awarded`.
 - Badges show on the profile and in a company-wide feed (newest first). Lilac `#B8A9FE` for badge UI.
 
+**Built (0005_badges.sql, 10 Dec 2026):**
+| ID | Acceptance criteria |
+|---|---|
+| M4-1 | HR opens Badges → Manage badges, adds name + one of 8 outlined icons + description. Duplicate names refused. Only admins can write `badges` (RLS). Seed inserts 4 starter badges. |
+| M4-2 | Badges tab → + → pick colleague (search), badge, citation (required). `award_badge`: managers (role `manager` or anyone with reports) and HR award directly; everyone else creates a nomination. Self-awards refused. Recipient is notified. |
+| M4-3 | Nominations notify the nominee's manager (HR if none). Only HR or the nominee's manager chain can approve/decline (`decide_nomination`); nominator and nominee cannot. Both sides notified. |
+| M4-4 | Awarded badges are visible to everyone (feed + profile card). Open or declined nominations are visible only to the nominator, HR and the nominee's chain. No direct table writes. |
+
 ### M5 — Expense claims
 - Submit: category, amount (INR), date, description, receipt photo (`expo-image-picker` → Storage bucket `receipts`, private; path `receipts/<employee_id>/<uuid>.jpg`).
 - Flow: Submitted → (manager) Approved / Rejected with reason → (admin) Paid.
