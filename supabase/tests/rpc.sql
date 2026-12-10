@@ -53,6 +53,9 @@ declare
   ex expenses;
   ex2 expenses;
   rpath text := '00000000-0000-0000-0000-0000000000a3/t-receipt.jpg';
+  cyc appraisal_cycles;
+  ap appraisals;
+  gl goals;
 begin
   -- 1. distance self-check: 0.01° latitude ≈ 1112 m
   assert round(distance_m(18.5204, 73.8567, 18.5304, 73.8567)) = 1112, 'distance_m self-check';
@@ -560,6 +563,117 @@ begin
   set local role authenticated;
   assert (select count(*) from expenses where employee_id = dev) = 0, 'HR outside the chain sees no claims';
   reset role;
+
+  -- ---------- 0010 appraisals (M8) and goals (M9) ----------
+  -- 41. only HR creates a cycle; participants are notified
+  perform pg_temp.login(lead);
+  begin
+    perform create_cycle('T H2', ist_today() - 180, ist_today(), 5, array[dev]);
+    raise exception 'FAIL: manager created cycle';
+  exception when others then
+    assert sqlerrm = 'Only HR can create an appraisal cycle', sqlerrm;
+  end;
+  perform pg_temp.login(ceo);
+  select * into cyc from create_cycle('T H2', ist_today() - 180, ist_today(), 5, array[dev, lead]);
+  assert (select count(*) from appraisals where cycle_id = cyc.id) = 2, 'two participants';
+  assert exists (select 1 from notifications where employee_id = dev and title = 'Appraisal: self-review open'), 'dev told';
+
+  -- 42. self-review, then only the manager line reviews, within the scale
+  select * into ap from appraisals where cycle_id = cyc.id and employee_id = dev;
+  perform pg_temp.login(dev);
+  begin
+    perform submit_manager_review(ap.id, 'great', 5);
+    raise exception 'FAIL: self-rated';
+  exception when others then
+    assert sqlerrm = 'You cannot review your own appraisal', sqlerrm;
+  end;
+  select * into ap from submit_self_review(ap.id, 'I shipped the app');
+  assert ap.status = 'manager_review', 'self-review sent';
+  perform pg_temp.login(other);   -- HR (test 40) but not in dev's line
+  begin
+    perform submit_manager_review(ap.id, 'ok', 3);
+    raise exception 'FAIL: HR outside the line reviewed';
+  exception when others then
+    assert sqlerrm = 'Not allowed', sqlerrm;
+  end;
+  perform pg_temp.login(lead);
+  begin
+    perform submit_manager_review(ap.id, 'great', 6);
+    raise exception 'FAIL: rating above scale';
+  exception when others then
+    assert sqlerrm = 'Rating must be between 1 and 5', sqlerrm;
+  end;
+  select * into ap from submit_manager_review(ap.id, 'Strong half', 4);
+  assert ap.status = 'reviewed' and ap.rating = 4 and ap.reviewed_by = lead, 'reviewed';
+
+  -- 43. each person sees only their own appraisal; managers see their reports
+  perform pg_temp.login(dev);
+  set local role authenticated;
+  assert (select count(*) from appraisals where cycle_id = cyc.id) = 1, 'dev sees only own appraisal';
+  reset role;
+  perform pg_temp.login(lead);
+  set local role authenticated;
+  assert (select count(*) from appraisals where cycle_id = cyc.id) = 2, 'lead sees own + report';
+  reset role;
+
+  -- 44. goals: weights up to 100; the other side agrees; only the employee posts progress
+  perform pg_temp.login(dev);
+  select * into gl from propose_goal(null, 'Ship M9', 60);
+  begin
+    perform propose_goal(null, 'Too heavy', 50);
+    raise exception 'FAIL: weights over 100';
+  exception when others then
+    assert sqlerrm like 'Weights add up to more than 100%', sqlerrm;
+  end;
+  begin
+    perform agree_goal(gl.id);
+    raise exception 'FAIL: agreed own proposal';
+  exception when others then
+    assert sqlerrm = 'The other side must agree this goal', sqlerrm;
+  end;
+  perform pg_temp.login(other);
+  begin
+    perform agree_goal(gl.id);
+    raise exception 'FAIL: outsider agreed';
+  exception when others then
+    assert sqlerrm = 'Not allowed', sqlerrm;
+  end;
+  perform pg_temp.login(lead);
+  select * into gl from agree_goal(gl.id);
+  assert gl.status = 'agreed' and gl.agreed_by = lead, 'lead agreed';
+  begin
+    perform update_goal_progress(gl.id, 50, 'manager edit');
+    raise exception 'FAIL: manager posted progress';
+  exception when others then
+    assert sqlerrm = 'Only your own agreed goals can be updated', sqlerrm;
+  end;
+  perform pg_temp.login(dev);
+  select * into gl from update_goal_progress(gl.id, 40, 'API done');
+  assert gl.progress_pct = 40 and (select count(*) from goal_updates where goal_id = gl.id) = 1, 'progress logged';
+
+  -- 45. a manager proposes a goal for a report; the report agrees
+  perform pg_temp.login(lead);
+  select * into gl from propose_goal(dev, 'Mentor an intern', 30);
+  perform pg_temp.login(dev);
+  assert (select status from agree_goal(gl.id)) = 'agreed', 'dev agreed manager goal';
+
+  -- 46. only HR closes; nothing can be submitted after closing
+  perform pg_temp.login(lead);
+  begin
+    perform close_cycle(cyc.id);
+    raise exception 'FAIL: manager closed cycle';
+  exception when others then
+    assert sqlerrm = 'Only HR can close a cycle', sqlerrm;
+  end;
+  perform pg_temp.login(ceo);
+  perform close_cycle(cyc.id);
+  perform pg_temp.login(lead);
+  begin
+    perform submit_self_review((select id from appraisals where cycle_id = cyc.id and employee_id = lead), 'late');
+    raise exception 'FAIL: self-review after close';
+  exception when others then
+    assert sqlerrm = 'This self-review is not open', sqlerrm;
+  end;
 
   raise notice 'ALL TESTS PASSED';
 end $$;
