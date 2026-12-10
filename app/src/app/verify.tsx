@@ -1,4 +1,4 @@
-import { router, useLocalSearchParams } from 'expo-router';
+import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
@@ -42,6 +42,9 @@ export default function Verify() {
     else setWait(RESEND_AFTER_S);
   }
 
+  // Signed-out "/" can land here first (tabs are guarded); without an email there is nothing to verify.
+  if (!email) return <Redirect href="/sign-in" />;
+
   return (
     <SafeAreaView style={st.root}>
       <View style={st.inner}>
@@ -73,7 +76,7 @@ export default function Verify() {
           disabled={wait > 0}
         />
         <View style={{ height: space.sm }} />
-        <Button label="Use a different email" variant="secondary" onPress={() => router.back()} />
+        <Button label="Use a different email" variant="secondary" onPress={() => router.replace('/sign-in')} />
       </View>
     </SafeAreaView>
   );

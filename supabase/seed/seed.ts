@@ -37,10 +37,11 @@ function readCsv(path: string): Row[] {
   });
 }
 
-function validate(rows: Row[], domain: string) {
+// EMAIL_DOMAIN may list several domains, comma-separated (e.g. "venxr.tech,gmail.com" while testing).
+function validate(rows: Row[], domains: string[]) {
   const emails = new Set<string>();
   for (const r of rows) {
-    if (!r.email.endsWith(`@${domain}`)) throw new Error(`${r.email}: not on @${domain}`);
+    if (!domains.some((d) => r.email.endsWith(`@${d}`))) throw new Error(`${r.email}: not on @${domains.join(' / @')}`);
     if (!r.full_name) throw new Error(`${r.email}: full_name is empty`);
     if (!ROLES.includes(r.role as (typeof ROLES)[number])) throw new Error(`${r.email}: bad role "${r.role}"`);
     if (r.joined_on && Number.isNaN(Date.parse(r.joined_on))) throw new Error(`${r.email}: bad joined_on`);
@@ -55,13 +56,13 @@ function validate(rows: Row[], domain: string) {
 
 async function main() {
   const csvPath = process.argv[2] ?? 'employees.csv';
-  const domain = env('EMAIL_DOMAIN').toLowerCase();
+  const domains = env('EMAIL_DOMAIN').toLowerCase().split(',').map((d) => d.trim()).filter(Boolean);
   const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), {
     auth: { persistSession: false, autoRefreshToken: false },
   });
 
   const rows = readCsv(csvPath);
-  validate(rows, domain);
+  validate(rows, domains);
   console.log(`Read ${rows.length} employees from ${csvPath}`);
 
   // Existing auth users by email (paginated).
