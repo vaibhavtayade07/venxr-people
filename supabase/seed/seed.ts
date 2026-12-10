@@ -1,0 +1,119 @@
+// Seeds employees (auth users + employees rows), reporting lines, the office and leave types.
+// Re-running updates existing rows and never duplicates. Run on the PE's machine only:
+//   cd supabase/seed && npm install && npm run seed
+// Uses the service-role key (bypasses RLS) — never ship it in the app or commit it.
+import { readFileSync } from 'node:fs';
+import { createClient } from '@supabase/supabase-js';
+
+const ROLES = ['super_admin', 'admin', 'manager', 'employee'] as const;
+const LEAVE_TYPES = [
+  { name: 'Casual', yearly_quota: 12 },
+  { name: 'Sick', yearly_quota: 8 },
+  { name: 'Earned', yearly_quota: 15 },
+]; // confirm quotas with HR (PRD open question 3)
+
+type Row = {
+  email: string; full_name: string; designation: string; department: string;
+  manager_email: string; role: string; joined_on: string;
+};
+
+function env(name: string): string {
+  const v = process.env[name]?.trim();
+  if (!v || v.startsWith('<')) throw new Error(`Missing ${name} in supabase/seed/.env`);
+  return v;
+}
+
+// shortcut: plain comma split, no quoted fields; use a CSV library if names ever contain commas.
+function readCsv(path: string): Row[] {
+  const [header, ...lines] = readFileSync(path, 'utf8').split(/\r?\n/).filter((l) => l.trim());
+  const cols = header.split(',').map((c) => c.trim());
+  return lines.map((line, i) => {
+    const cells = line.split(',').map((c) => c.trim());
+    if (cells.length !== cols.length) throw new Error(`Line ${i + 2}: expected ${cols.length} columns, got ${cells.length}`);
+    const row = Object.fromEntries(cols.map((c, j) => [c, cells[j]])) as Row;
+    row.email = row.email.toLowerCase();
+    row.manager_email = row.manager_email.toLowerCase();
+    return row;
+  });
+}
+
+function validate(rows: Row[], domain: string) {
+  const emails = new Set<string>();
+  for (const r of rows) {
+    if (!r.email.endsWith(`@${domain}`)) throw new Error(`${r.email}: not on @${domain}`);
+    if (!r.full_name) throw new Error(`${r.email}: full_name is empty`);
+    if (!ROLES.includes(r.role as (typeof ROLES)[number])) throw new Error(`${r.email}: bad role "${r.role}"`);
+    if (r.joined_on && Number.isNaN(Date.parse(r.joined_on))) throw new Error(`${r.email}: bad joined_on`);
+    if (emails.has(r.email)) throw new Error(`${r.email}: duplicate`);
+    emails.add(r.email);
+  }
+  for (const r of rows) {
+    if (r.manager_email && !emails.has(r.manager_email)) throw new Error(`${r.email}: manager ${r.manager_email} not in CSV`);
+    if (r.manager_email === r.email) throw new Error(`${r.email}: is their own manager`);
+  }
+}
+
+async function main() {
+  const csvPath = process.argv[2] ?? 'employees.csv';
+  const domain = env('EMAIL_DOMAIN').toLowerCase();
+  const db = createClient(env('SUPABASE_URL'), env('SUPABASE_SERVICE_ROLE_KEY'), {
+    auth: { persistSession: false, autoRefreshToken: false },
+  });
+
+  const rows = readCsv(csvPath);
+  validate(rows, domain);
+  console.log(`Read ${rows.length} employees from ${csvPath}`);
+
+  // Existing auth users by email (paginated).
+  const ids = new Map<string, string>();
+  for (let page = 1; ; page++) {
+    const { data, error } = await db.auth.admin.listUsers({ page, perPage: 1000 });
+    if (error) throw error;
+    for (const u of data.users) if (u.email) ids.set(u.email.toLowerCase(), u.id);
+    if (data.users.length < 1000) break;
+  }
+
+  // Pass 1: auth users + employees rows (no manager yet).
+  for (const r of rows) {
+    let id = ids.get(r.email);
+    if (!id) {
+      const { data, error } = await db.auth.admin.createUser({ email: r.email, email_confirm: true });
+      if (error) throw new Error(`${r.email}: ${error.message}`);
+      id = data.user.id;
+      ids.set(r.email, id);
+    }
+    const { error } = await db.from('employees').upsert({
+      id, email: r.email, full_name: r.full_name,
+      designation: r.designation || null, department: r.department || null,
+      role: r.role, joined_on: r.joined_on || null, is_active: true,
+    });
+    if (error) throw new Error(`${r.email}: ${error.message}`);
+  }
+
+  // Pass 2: reporting lines (the DB trigger rejects cycles).
+  for (const r of rows) {
+    const { error } = await db.from('employees')
+      .update({ manager_id: r.manager_email ? ids.get(r.manager_email) : null })
+      .eq('id', ids.get(r.email)!);
+    if (error) throw new Error(`${r.email}: ${error.message}`);
+  }
+
+  const lat = Number(env('OFFICE_LAT'));
+  const lng = Number(env('OFFICE_LNG'));
+  const radius = Number(process.env.OFFICE_RADIUS_M ?? 150);
+  if (!Number.isFinite(lat) || !Number.isFinite(lng)) throw new Error('OFFICE_LAT / OFFICE_LNG must be numbers');
+  const office = await db.from('offices')
+    .upsert({ name: env('OFFICE_NAME'), lat, lng, radius_m: radius }, { onConflict: 'name' });
+  if (office.error) throw office.error;
+
+  const lt = await db.from('leave_types').upsert(LEAVE_TYPES, { onConflict: 'name' });
+  if (lt.error) throw lt.error;
+
+  const teams = new Set(rows.map((r) => r.department)).size;
+  console.log(`Done: ${rows.length} employees across ${teams} departments, office "${env('OFFICE_NAME')}" (${lat}, ${lng}, ${radius} m), ${LEAVE_TYPES.length} leave types.`);
+}
+
+main().catch((e) => {
+  console.error('Seed failed:', e.message ?? e);
+  process.exit(1);
+});

@@ -1,0 +1,12 @@
+{
+  "name": "venxr-seed",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "seed": "node --env-file=.env seed.ts employees.csv",
+    "seed:example": "node --env-file=.env seed.ts employees.example.csv"
+  },
+  "dependencies": {
+    "@supabase/supabase-js": "^2.120.0"
+  }
+}
