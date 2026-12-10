@@ -1,10 +1,12 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { File } from 'expo-file-system';
 
 import { useMe } from './auth';
 import { todayIst } from './format';
 import { supabase } from './supabase';
 import type {
-  AttentionKind, AttentionRow, Attendance, Badge, BadgeAward, BadgeIconName, DayPart, Employee, Holiday, LeaveBalance, LeaveType,
+  AttentionKind, AttentionRow, Attendance, Badge, BadgeAward, BadgeIconName, DayPart, Employee, Expense, ExpenseCategory, Holiday,
+  LeaveBalance, LeaveType,
   Notification, Regularisation, ReqKind, Request, TeamRow, WfhBalance,
 } from './types';
 
@@ -537,3 +539,106 @@ export function useMarkRead() {
     onSuccess: () => qc.invalidateQueries({ queryKey: ['notifications'] }),
   });
 }
+
+// ---------- M5 expenses (0008) ----------
+
+// One literal (not concatenated) so supabase-js can type the select.
+const EXPENSE_SELECT = '*, employee:employees!expenses_employee_id_fkey(full_name, department), approver:employees!expenses_approver_id_fkey(full_name), decider:employees!expenses_decided_by_fkey(full_name)';
+
+export function useExpenseCategories() {
+  return useQuery({
+    queryKey: ['expense_categories'],
+    queryFn: () => unwrap<ExpenseCategory[]>(supabase.from('expense_categories').select('*').order('sort')),
+    staleTime: Infinity,
+  });
+}
+
+export function useMyExpenses() {
+  const me = useMe();
+  return useQuery({
+    queryKey: ['expenses', 'mine', me.id],
+    queryFn: () =>
+      unwrap<Expense[]>(supabase.from('expenses').select(EXPENSE_SELECT).eq('employee_id', me.id).order('created_at', { ascending: false })),
+  });
+}
+
+// Claims waiting for the caller's decision; RLS limits rows to the reporting chain (+ all for HR).
+export function usePendingExpenses() {
+  const me = useMe();
+  return useQuery({
+    queryKey: ['expenses', 'approvals', me.id],
+    queryFn: () =>
+      unwrap<Expense[]>(supabase.from('expenses').select(EXPENSE_SELECT).eq('status', 'submitted').neq('employee_id', me.id).order('created_at')),
+  });
+}
+
+// Finance desk (HR): every open claim, plus everything spent in the chosen month.
+export function useFinanceExpenses(from: string, to: string) {
+  return useQuery({
+    queryKey: ['expenses', 'finance', from],
+    queryFn: () =>
+      unwrap<Expense[]>(
+        supabase.from('expenses').select(EXPENSE_SELECT)
+          .or(`status.in.(submitted,approved),and(spent_on.gte.${from},spent_on.lte.${to})`).order('spent_on'),
+      ),
+  });
+}
+
+export function useExpense(id: string) {
+  return useQuery({
+    queryKey: ['expenses', 'one', id],
+    queryFn: () => unwrap<Expense>(supabase.from('expenses').select(EXPENSE_SELECT).eq('id', id).single()),
+  });
+}
+
+// Short-lived link to a private receipt (Storage RLS: owner, chain, HR).
+export function useReceiptUrl(path: string | null) {
+  return useQuery({
+    queryKey: ['receipt', path],
+    enabled: Boolean(path),
+    queryFn: async () => {
+      const { data, error } = await supabase.storage.from('receipts').createSignedUrl(path!, 600);
+      if (error) throw error;
+      return data.signedUrl;
+    },
+    staleTime: 5 * 60000,
+  });
+}
+
+export type ReceiptPhoto = { uri: string; mimeType?: string | null };
+
+export function useCreateClaim() {
+  const me = useMe();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: { category: string; amount: number; spentOn: string; description: string; receipt: ReceiptPhoto | null }) => {
+      let path: string | null = null;
+      if (v.receipt) {
+        const type = v.receipt.mimeType === 'image/png' ? 'image/png' : 'image/jpeg';
+        path = `${me.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.${type === 'image/png' ? 'png' : 'jpg'}`;
+        const { error } = await supabase.storage.from('receipts').upload(path, await new File(v.receipt.uri).bytes(), { contentType: type });
+        if (error) throw error;
+      }
+      return unwrap<Expense>(supabase.rpc('create_claim', {
+        p_category: v.category, p_amount: v.amount, p_spent_on: v.spentOn, p_description: v.description, p_receipt_path: path,
+      }));
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['expenses'] }),
+  });
+}
+
+function useExpenseMutation<V>(fn: (v: V) => PromiseLike<{ data: unknown; error: unknown }>) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: V) => unwrap(fn(v)),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['expenses'] }),
+  });
+}
+
+export const useDecideClaim = () =>
+  useExpenseMutation((v: { id: string; approve: boolean; note: string }) =>
+    supabase.rpc('decide_claim', { p_id: v.id, p_approve: v.approve, p_note: v.note }));
+export const usePayClaims = () => useExpenseMutation((ids: string[]) => supabase.rpc('pay_claims', { p_ids: ids }));
+export const useSendBackClaim = () =>
+  useExpenseMutation((v: { id: string; note: string }) => supabase.rpc('send_back_claim', { p_id: v.id, p_note: v.note }));
+export const useWithdrawClaim = () => useExpenseMutation((id: string) => supabase.rpc('withdraw_claim', { p_id: id }));

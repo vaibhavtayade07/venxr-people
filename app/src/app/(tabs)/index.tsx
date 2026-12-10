@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Award, Bell, CalendarDays, Clock, Droplet, Flame, Laptop, ListChecks, MapPin } from 'lucide-react-native';
+import { Award, Bell, CalendarDays, Clock, Droplet, Flame, Laptop, MapPin, Receipt } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
@@ -185,7 +185,7 @@ export default function Home() {
         <Action icon={CalendarDays} tint="leave" label="Leave" onPress={() => router.push({ pathname: '/request/new', params: { kind: 'leave' } })} />
         <Action icon={Laptop} tint="info" label="WFH" onPress={() => router.push({ pathname: '/request/new', params: { kind: 'wfh' } })} />
         <Action icon={Award} tint="rose" label="Badges" onPress={() => router.push('/badges')} />
-        <Action icon={ListChecks} tint="success" label="Requests" onPress={() => router.push('/requests')} />
+        <Action icon={Receipt} tint="success" label="Expense" onPress={() => router.push('/expense/new')} />
       </View>
 
       <ThisMonth />

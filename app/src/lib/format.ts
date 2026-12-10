@@ -75,3 +75,8 @@ export function isoDow(ymd: string): number {
 export function initials(name: string): string {
   return name.split(/\s+/).filter(Boolean).slice(0, 2).map((p) => p[0]!.toUpperCase()).join('');
 }
+
+// ₹1,850 / ₹1,850.50 (Indian digit grouping).
+export function inr(n: number): string {
+  return `₹${Number(n).toLocaleString('en-IN', { maximumFractionDigits: 2 })}`;
+}

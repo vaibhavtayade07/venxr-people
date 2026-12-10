@@ -3,7 +3,7 @@
     "name": "Venxr People",
     "slug": "venxr-people",
     "owner": "vaibhav0725s-team",
-    "version": "1.0.0",
+    "version": "1.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -46,7 +46,15 @@
         }
       ],
       "@react-native-community/datetimepicker",
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-image-picker",
+        {
+          "cameraPermission": "Venxr People uses the camera only when you photograph a receipt for an expense claim.",
+          "photosPermission": "Venxr People opens your photos only when you pick a receipt for an expense claim.",
+          "microphonePermission": false
+        }
+      ]
     ],
     "scheme": "venxrpeople",
     "updates": {

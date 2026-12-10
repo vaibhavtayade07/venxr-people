@@ -56,6 +56,9 @@ function Gate() {
         <Stack.Screen name="attendance/regularise" options={{ headerShown: true, title: 'Fix missed check-out' }} />
         <Stack.Screen name="badges" options={{ headerShown: true, title: 'Badges' }} />
         <Stack.Screen name="holidays" options={{ headerShown: true, title: 'Holidays' }} />
+        <Stack.Screen name="expense/new" options={{ headerShown: true, title: 'New expense' }} />
+        <Stack.Screen name="expense/[id]" options={{ headerShown: true, title: 'Claim' }} />
+        <Stack.Screen name="finance" options={{ headerShown: true, title: 'Finance desk' }} />
         <Stack.Screen name="profile/[id]" options={{ headerShown: true, title: 'Profile' }} />
         <Stack.Screen name="badge/give" options={{ headerShown: true, title: 'Recognise a colleague' }} />
         <Stack.Screen name="badge/manage" options={{ headerShown: true, title: 'Manage badges' }} />

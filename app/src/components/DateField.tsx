@@ -10,8 +10,8 @@ import { s } from './ui';
 const toDate = (ymd: string) => { const [y, m, d] = ymd.split('-').map(Number); return new Date(y, m - 1, d); };
 const toYmd = (d: Date) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
-export function DateField({ label, value, onChange, minimumDate }: {
-  label: string; value: string; onChange: (ymd: string) => void; minimumDate?: string;
+export function DateField({ label, value, onChange, minimumDate, maximumDate }: {
+  label: string; value: string; onChange: (ymd: string) => void; minimumDate?: string; maximumDate?: string;
 }) {
   const [open, setOpen] = useState(false);
   return (
@@ -25,6 +25,7 @@ export function DateField({ label, value, onChange, minimumDate }: {
           mode="date"
           value={toDate(value)}
           minimumDate={minimumDate ? toDate(minimumDate) : undefined}
+          maximumDate={maximumDate ? toDate(maximumDate) : undefined}
           display={Platform.OS === 'ios' ? 'inline' : 'default'}
           onChange={(e, d) => {
             setOpen(false);

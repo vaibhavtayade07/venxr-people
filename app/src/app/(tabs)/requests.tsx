@@ -1,10 +1,13 @@
-import { router } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { Plus } from 'lucide-react-native';
+import { useState } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
+import { ExpenseRow } from '../../components/ExpenseBits';
 import { RequestRow } from '../../components/RequestRow';
-import { Empty, ErrorText, Hero, HeroButton, Loading, Screen, Section, s as ui } from '../../components/ui';
-import { useBalances, useMyMenstrualIds, useMyRequests, useWfhBalance } from '../../lib/queries';
+import { Button, Empty, ErrorText, Hero, HeroButton, Loading, Screen, Section, Segmented, s as ui } from '../../components/ui';
+import { inr } from '../../lib/format';
+import { useBalances, useMyExpenses, useMyMenstrualIds, useMyRequests, useWfhBalance } from '../../lib/queries';
 import { errorMessage } from '../../lib/supabase';
 import { colors, fonts, radius, tints } from '../../theme';
 
@@ -27,13 +30,24 @@ export default function Requests() {
   const wfh = useWfhBalance();
   const menstrualIds = useMyMenstrualIds();
   const rows = mine.data ?? [];
+  const params = useLocalSearchParams<{ tab?: string }>();
+  const [tab, setTab] = useState<'time' | 'expenses'>(params.tab === 'expenses' ? 'expenses' : 'time');
+  const expenses = useMyExpenses();
 
   return (
     <Screen
-      hero={<Hero title="My requests" right={<HeroButton icon={Plus} label="New request" onPress={() => router.push('/request/new')} />} />}
-      refreshing={mine.isRefetching}
-      onRefresh={() => { mine.refetch(); balances.refetch(); wfh.refetch(); menstrualIds.refetch(); }}
+      hero={<Hero title="My requests" right={
+        <HeroButton icon={Plus} label={tab === 'expenses' ? 'New expense claim' : 'New request'}
+          onPress={() => router.push(tab === 'expenses' ? '/expense/new' : '/request/new')} />
+      } />}
+      refreshing={mine.isRefetching || expenses.isRefetching}
+      onRefresh={() => { mine.refetch(); balances.refetch(); wfh.refetch(); menstrualIds.refetch(); expenses.refetch(); }}
     >
+      <Segmented value={tab} onChange={setTab} options={[
+        { value: 'time', label: 'Leave & WFH' },
+        { value: 'expenses', label: `Expenses${expenses.data?.length ? ` · ${expenses.data.length}` : ''}` },
+      ]} />
+      {tab === 'expenses' ? <MyExpenses q={expenses} /> : <>
       <Section title="Leave left this year" />
       {balances.isLoading ? <Loading /> : balances.error ? <ErrorText>{errorMessage(balances.error)}</ErrorText> : (
         <View style={st.tiles}>
@@ -65,7 +79,32 @@ export default function Requests() {
           !rows.length ? <Empty text="No requests yet. Tap + to request WFH or leave." /> :
           rows.map((r, i) => <RequestRow key={r.id} r={r} menstrual={menstrualIds.data?.has(r.id)} last={i === rows.length - 1} />)}
       </View>
+      </>}
     </Screen>
+  );
+}
+
+// Design page 11: money in progress and paid so far, then every claim with its status story.
+function MyExpenses({ q }: { q: ReturnType<typeof useMyExpenses> }) {
+  const rows = q.data ?? [];
+  const open = rows.filter((e) => e.status === 'submitted' || e.status === 'approved');
+  const paid = rows.filter((e) => e.status === 'paid');
+  const sum = (list: typeof rows) => list.reduce((s, e) => s + Number(e.amount), 0);
+  const claims = (n: number) => `${n} claim${n === 1 ? '' : 's'}`;
+  return (
+    <>
+      <View style={[st.tiles, { marginTop: 16 }]}>
+        <Tile tint="warning" n={inr(sum(open))} label="In progress" sub={claims(open.length)} a11y={`In progress: ${inr(sum(open))}, ${claims(open.length)}`} />
+        <Tile tint="success" n={inr(sum(paid))} label="Paid so far" sub={claims(paid.length)} a11y={`Paid so far: ${inr(sum(paid))}, ${claims(paid.length)}`} />
+      </View>
+      <View style={{ marginTop: 12 }}><Button label="New expense claim" onPress={() => router.push('/expense/new')} /></View>
+      <Section title="Claims" />
+      <View style={[ui.card, { paddingVertical: 4 }]}>
+        {q.isLoading ? <Loading /> : q.error ? <ErrorText>{errorMessage(q.error)}</ErrorText> :
+          !rows.length ? <Empty text="No claims yet. Photograph a receipt to claim money you spent for work." /> :
+          rows.map((e, i) => <ExpenseRow key={e.id} e={e} last={i === rows.length - 1} />)}
+      </View>
+    </>
   );
 }
 

@@ -7,7 +7,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Svg, { Path } from 'react-native-svg';
 
-import type { ReqStatus } from '../lib/types';
+import type { ExpenseStatus, ReqStatus } from '../lib/types';
 import { colors, fonts, radius, shadow, space, tints } from '../theme';
 
 type Tint = keyof typeof tints;
@@ -123,11 +123,14 @@ export function Button({ label, onPress, variant = 'primary', loading, disabled,
   );
 }
 
-const STATUS: Record<ReqStatus | 'in_office' | 'wfh' | 'on_leave' | 'absent' | 'checked_out', { label: string; tint: Tint }> = {
+const STATUS: Record<ReqStatus | ExpenseStatus | 'in_office' | 'wfh' | 'on_leave' | 'absent' | 'checked_out', { label: string; tint: Tint }> = {
   pending: { label: 'Pending', tint: 'warning' },
   approved: { label: 'Approved', tint: 'success' },
   rejected: { label: 'Rejected', tint: 'danger' },
   cancelled: { label: 'Cancelled', tint: 'neutral' },
+  submitted: { label: 'Submitted', tint: 'warning' },
+  paid: { label: 'Paid', tint: 'success' },
+  withdrawn: { label: 'Withdrawn', tint: 'neutral' },
   in_office: { label: 'In office', tint: 'success' },
   wfh: { label: 'WFH', tint: 'info' },
   on_leave: { label: 'On leave', tint: 'leave' },
@@ -208,7 +211,7 @@ export function Segmented<T extends string>({ value, options, onChange }: {
         return (
           <Pressable key={o.value} onPress={() => onChange(o.value)} accessibilityRole="radio" accessibilityState={{ selected: on }}
             style={[s.segItem, on && s.segOn]}>
-            <Text style={[s.segText, on && { fontFamily: fonts.strong }]}>{o.label}</Text>
+            <Text style={[s.segText, options.length > 4 && { fontSize: 12 }, on && { fontFamily: fonts.strong }]} numberOfLines={1}>{o.label}</Text>
           </Pressable>
         );
       })}

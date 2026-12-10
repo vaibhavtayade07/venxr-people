@@ -74,3 +74,15 @@ export type TeamRow = {
   mode: 'office' | 'wfh' | null; check_in_at: string | null; check_out_at: string | null;
   minutes: number | null; auto_closed: boolean;
 };
+
+// M5 expenses (0008_expenses.sql)
+export type ExpenseStatus = 'submitted' | 'approved' | 'rejected' | 'paid' | 'withdrawn';
+export type ExpenseCategory = { name: string; limit_inr: number | null; sort: number };
+export type Expense = {
+  id: string; ref: number; employee_id: string; category: string; amount: number; spent_on: string; description: string;
+  receipt_path: string | null; status: ExpenseStatus; approver_id: string | null; decided_by: string | null;
+  decided_at: string | null; reject_reason: string | null; paid_by: string | null; paid_at: string | null; created_at: string;
+  employee?: Pick<Employee, 'full_name' | 'department'>;
+  approver?: Pick<Employee, 'full_name'> | null;
+  decider?: Pick<Employee, 'full_name'> | null;
+};
