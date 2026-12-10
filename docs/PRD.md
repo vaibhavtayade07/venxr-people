@@ -657,6 +657,16 @@ src/app/
 
 ---
 
+> **Added 10 Dec 2026 (from the refreshed designs):** tabs are Home, Requests, Team, Approve, Me (Team and Approve for managers and HR); Badges opens from Home. New behaviour, all enforced in Postgres (migrations 0006, 0007, tests 25–32):
+> - **Late and missed punches:** each office has `late_after` (10:00) and `absent_after` (10:30); check-ins after `late_after` store `late_minutes`. Home shows "on time" or "N min late", the Mon–Fri week strip and an on-time streak.
+> - **Missed check-out fix:** for an auto-closed day in the last 30 days the employee sends an out time and reason; the manager chain approves it in Approve → Fixes, which corrects the attendance row.
+> - **Needs attention:** Team lists missed check-ins, missed check-outs and late arrivals; Nudge sends one reminder per person, kind and day.
+> - **Leave pool:** Casual, Sick and Earned share one 24-day "regular" pool a year. Mental health leave is 2 days a year, outside the pool, and stores no reason; managers see only the type.
+> - **Holidays:** HR adds company holidays; they are not counted as leave or WFH days.
+> - **Approve cards** show the regular pool left after approval or the report's regular WFH days that month (never menstrual WFH). Notifications have All / Attendance / Requests filters, Mark all read and a Needs action group. Profile shows this month's stats, a leave and WFH summary, and the manager view (reporting line, team today).
+> - **Birthdays:** optional `birthday` (MM-DD) column in the CSV; colleagues see a banner on the day.
+> - **Not built:** distance from the office centre on Home (by decision), expenses (M5, needs a camera module and a new APK).
+
 ## 13. Design system (Venxr theme — Appendix A)
 
 > **Updated 10 Dec 2026:** the app now follows the PM's refreshed screen designs ("Venxr People app screens — refreshed"). `app/src/theme.ts` is the source of truth: navy `#06064A`, background `#F6F7FC`, ink `#0E0E3D`, Plus Jakarta Sans 700/800 for titles and buttons, Poppins 400/500/600 for text, plus soft status tints (`tints.success/warning/danger/info/leave/rose/neutral`: pastel background with dark text of the same hue). Tab screens open with a navy band (rounded bottom); inner screens use a navy header. The values below are the original Appendix A and are kept for reference.
