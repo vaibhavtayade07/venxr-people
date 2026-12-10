@@ -1,10 +1,12 @@
 import { router } from 'expo-router';
 import { Download } from 'lucide-react-native';
+import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { Empty, ErrorText, Hero, HeroButton, Loading, Screen, Section, StatusChip, s as ui } from '../../components/ui';
+import { Button, Chip, Empty, ErrorText, Hero, HeroButton, Loading, Screen, Section, StatusChip, s as ui } from '../../components/ui';
 import { dateLabel, initials, longDateLabel, rangeLabel, timeIst, todayIst } from '../../lib/format';
-import { useTeamAttendance, useTeamUpcoming } from '../../lib/queries';
+import { useNudge, useTeamAttendance, useTeamAttention, useTeamUpcoming } from '../../lib/queries';
+import type { AttentionRow } from '../../lib/types';
 import { errorMessage } from '../../lib/supabase';
 import { colors, fonts, radius, tints } from '../../theme';
 
@@ -12,9 +14,11 @@ export default function Team() {
   const today = useTeamAttendance(todayIst());
   const upcoming = useTeamUpcoming();
 
-  const refresh = () => { today.refetch(); upcoming.refetch(); };
+  const attention = useTeamAttention();
+  const refresh = () => { today.refetch(); upcoming.refetch(); attention.refetch(); };
   const upcomingDecided = (upcoming.data ?? []).filter((r) => r.status === 'approved');
   const people = today.data ?? [];
+  const lateOf = (id: string) => attention.data?.find((a) => a.employee_id === id && a.kind === 'late')?.late_minutes ?? 0;
   const count = (s: string[], mode?: 'office' | 'wfh') =>
     people.filter((p) => s.includes(p.status) || (mode && p.status === 'checked_out' && p.mode === mode)).length;
   const stats = [
@@ -42,6 +46,8 @@ export default function Team() {
         ))}
       </View>
 
+      <NeedsAttention rows={attention.data ?? []} />
+
       <Section title="Everyone" action="By day & CSV" onAction={() => router.push('/team/attendance')} />
       <View style={[ui.card, { paddingVertical: 4 }]}>
         {today.isLoading ? <Loading /> : today.error ? <ErrorText>{errorMessage(today.error)}</ErrorText> :
@@ -55,6 +61,7 @@ export default function Team() {
                   <Text style={st.name}>{p.full_name}</Text>
                   <Text style={st.sub}>
                     {p.check_in_at ? `In ${timeIst(p.check_in_at)}${p.check_out_at ? ` · out ${timeIst(p.check_out_at)}` : ''}` : p.department ?? ''}
+                    {lateOf(p.employee_id) ? <Text style={{ color: tints.warning.fg }}> · {lateOf(p.employee_id)} min late</Text> : null}
                   </Text>
                 </View>
                 <StatusChip status={p.status} />
@@ -83,7 +90,67 @@ export default function Team() {
   );
 }
 
+const KIND = {
+  missed_check_in: { chip: 'Missed check-in', tint: 'danger' },
+  missed_check_out: { chip: 'Missed check-out', tint: 'warning' },
+  late: { chip: 'Late arrival', tint: 'warning' },
+} as const;
+
+function attentionLine(a: AttentionRow): string {
+  if (a.kind === 'missed_check_in') return 'No check-in yet today';
+  if (a.kind === 'missed_check_out') return `${dateLabel(a.work_date)} · in ${a.check_in_at ? timeIst(a.check_in_at) : '–'}, no out`;
+  return `In ${a.check_in_at ? timeIst(a.check_in_at) : '–'} · ${a.late_minutes} min late`;
+}
+
+// Design "Needs attention": missed check-ins, missed check-outs and late arrivals, with reminders.
+// nudge() checks the chain and sends at most one reminder per person, kind and day.
+function NeedsAttention({ rows }: { rows: AttentionRow[] }) {
+  const nudge = useNudge();
+  const [sent, setSent] = useState<Set<string>>(new Set());
+  const [error, setError] = useState<string | null>(null);
+  if (!rows.length) return null;
+  const key = (a: AttentionRow) => `${a.employee_id}:${a.kind}`;
+  const send = async (list: AttentionRow[]) => {
+    setError(null);
+    try {
+      for (const a of list) await nudge.mutateAsync({ employeeId: a.employee_id, kind: a.kind });
+      setSent((s) => new Set([...s, ...list.map(key)]));
+    } catch (e) {
+      setError(errorMessage(e));
+    }
+  };
+  const open = rows.filter((a) => !sent.has(key(a)));
+  return (
+    <>
+      <Section title={`Needs attention · ${rows.length}`} />
+      <View style={[ui.card, { paddingVertical: 4 }]}>
+        {rows.map((a, i) => (
+          <View key={key(a) + a.work_date} style={[st.person, i === rows.length - 1 && { borderBottomWidth: 0 }]}>
+            <View style={st.avatar}><Text style={st.avatarText}>{initials(a.full_name)}</Text></View>
+            <View style={{ flex: 1, gap: 4 }}>
+              <Text style={st.name}>{a.full_name}</Text>
+              <Text style={st.sub}>{attentionLine(a)}</Text>
+              <View style={{ flexDirection: 'row' }}><Chip label={KIND[a.kind].chip} tint={KIND[a.kind].tint} /></View>
+            </View>
+            <Pressable onPress={() => send([a])} disabled={sent.has(key(a)) || nudge.isPending} accessibilityRole="button"
+              accessibilityLabel={`Remind ${a.full_name}`} hitSlop={8}>
+              <Text style={[st.nudge, sent.has(key(a)) && { color: colors.muted }]}>{sent.has(key(a)) ? 'Sent' : 'Nudge'}</Text>
+            </Pressable>
+          </View>
+        ))}
+        <ErrorText>{error}</ErrorText>
+        {open.length > 1 && (
+          <View style={{ paddingVertical: 10 }}>
+            <Button label={`Nudge all (${open.length})`} variant="secondary" onPress={() => send(open)} loading={nudge.isPending} />
+          </View>
+        )}
+      </View>
+    </>
+  );
+}
+
 const st = StyleSheet.create({
+  nudge: { fontFamily: fonts.strong, fontSize: 13, color: colors.link },
   stats: { flexDirection: 'row', gap: 8 },
   stat: { flex: 1, borderRadius: radius.tile, paddingVertical: 12, alignItems: 'center' },
   statN: { fontFamily: fonts.display, fontSize: 24 },
