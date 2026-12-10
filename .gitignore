@@ -20,3 +20,7 @@ Thumbs.db
 
 # local Claude settings
 .claude/settings.local.json
+
+# HR policy text (company-internal); see supabase/seed/policies/README.md
+supabase/seed/policies/*
+!supabase/seed/policies/README.md

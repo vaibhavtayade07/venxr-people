@@ -4,7 +4,8 @@
   "type": "module",
   "scripts": {
     "seed": "node --env-file=.env seed.ts employees.csv",
-    "seed:example": "node --env-file=.env seed.ts employees.example.csv"
+    "seed:example": "node --env-file=.env seed.ts employees.example.csv",
+    "policies": "node --env-file=.env policies.ts"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0"
