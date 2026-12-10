@@ -39,6 +39,10 @@ declare
   a attendance;
   failed boolean;
   msg text;
+  -- first Monday of next March: a month no other test touches
+  d1 date := make_date(extract(year from ist_today())::int + 1, 3, 1)
+             + ((8 - extract(isodow from make_date(extract(year from ist_today())::int + 1, 3, 1))::int) % 7);
+  b json;
 begin
   -- 1. distance self-check: 0.01° latitude ≈ 1112 m
   assert round(distance_m(18.5204, 73.8567, 18.5304, 73.8567)) = 1112, 'distance_m self-check';
@@ -189,6 +193,59 @@ begin
     select * into a from check_in(19.0760, 72.8777, 20, false);  -- Mumbai, far from office
     assert a.mode = 'wfh', 'WFH check-in';
   end if;
+
+  -- 17. monthly WFH limit (2) — 0004
+  perform pg_temp.login(dev);
+  perform create_request('wfh', d1, d1 + 1, 'full', null, 'two days');
+  begin
+    perform create_request('wfh', d1 + 2, d1 + 2, 'full', null, 'third');
+    raise exception 'FAIL: WFH over monthly limit';
+  exception when others then
+    assert sqlerrm like 'WFH limit reached for March%', sqlerrm;
+  end;
+
+  -- 18. menstrual WFH: only for female employees
+  begin
+    perform request_menstrual_wfh(d1 + 2);
+    raise exception 'FAIL: menstrual WFH without eligibility';
+  exception when others then
+    assert sqlerrm like 'Menstrual WFH is only available%', sqlerrm;
+  end;
+  insert into employee_private (employee_id, gender) values (dev, 'female');
+
+  -- 19. two auto-approved menstrual days, third refused; they do not use the normal WFH limit
+  select * into r from request_menstrual_wfh(d1 + 2);
+  assert r.status = 'approved' and r.kind = 'wfh' and r.reason = 'Personal', 'menstrual auto-approved as WFH';
+  perform request_menstrual_wfh(d1 + 3);
+  begin
+    perform request_menstrual_wfh(d1 + 4);
+    raise exception 'FAIL: menstrual over limit';
+  exception when others then
+    assert sqlerrm like 'Menstrual WFH limit reached%', sqlerrm;
+  end;
+  begin
+    perform create_request('wfh', d1 + 7, d1 + 7, 'full', null, 'normal again');
+    raise exception 'FAIL: normal WFH limit ignored menstrual split';
+  exception when others then
+    assert sqlerrm like 'WFH limit reached for March%(2 already%', sqlerrm;
+  end;
+  b := wfh_balance(d1);
+  assert (b->>'wfh_used')::numeric = 2 and (b->>'menstrual_used')::numeric = 2
+     and (b->>'menstrual_limit')::int = 2, 'wfh_balance: ' || b::text;
+
+  -- 20. privacy: manager sees the WFH but not that it is menstrual, nor anyone's gender
+  perform pg_temp.login(lead);
+  set local role authenticated;
+  assert (select count(*) from requests where employee_id = dev and start_date = d1 + 2) = 1, 'lead sees WFH row';
+  assert (select count(*) from menstrual_wfh) = 0, 'lead cannot see menstrual flag';
+  assert (select count(*) from employee_private) = 0, 'lead cannot see gender';
+  reset role;
+  perform pg_temp.login(dev);
+  set local role authenticated;
+  assert (select count(*) from menstrual_wfh) = 2, 'employee sees own menstrual rows';
+  reset role;
+  perform pg_temp.login(lead);
+  assert wfh_balance(d1)->>'menstrual_limit' is null, 'not eligible -> null limit';
 
   raise notice 'ALL TESTS PASSED';
 end $$;

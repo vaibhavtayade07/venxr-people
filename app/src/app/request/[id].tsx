@@ -5,7 +5,7 @@ import { Alert, View } from 'react-native';
 import { Body, Button, Card, ErrorText, Field, H2, Loading, Row, Screen, StatusChip } from '../../components/ui';
 import { useMe } from '../../lib/auth';
 import { rangeLabel, todayIst } from '../../lib/format';
-import { useBalances, useCancelRequest, useDecideRequest, useRequest } from '../../lib/queries';
+import { useBalances, useCancelRequest, useDecideRequest, useMyMenstrualIds, useRequest } from '../../lib/queries';
 import { errorMessage } from '../../lib/supabase';
 import { colors, fonts, space } from '../../theme';
 
@@ -17,6 +17,7 @@ export default function RequestDetail() {
   const q = useRequest(id);
   const decide = useDecideRequest();
   const cancel = useCancelRequest();
+  const menstrualIds = useMyMenstrualIds();
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
 
@@ -46,7 +47,7 @@ export default function RequestDetail() {
     ]);
   }
 
-  const what = r.kind === 'wfh' ? 'Work from home' : `${r.leave_type?.name ?? ''} leave`;
+  const what = menstrualIds.data?.has(r.id) ? 'Menstrual WFH' : r.kind === 'wfh' ? 'Work from home' : `${r.leave_type?.name ?? ''} leave`;
 
   return (
     <Screen refreshing={q.isRefetching} onRefresh={q.refetch}>

@@ -566,8 +566,12 @@ Seed also inserts: offices (from env or a small `offices.json`), leave types (Ca
 | M3-2 | Manager approves / rejects | Same approval screen and rules as M2. |
 | M3-3 | Approved WFH unlocks remote check-in in M1 | `check_in` finds approved WFH for today → no geofence. Verified by UAT step 6. |
 | M3-4 | Team view of who is in office vs WFH today | Manager home card: counts + list — In office, WFH, On leave, Not checked in. Uses `team_attendance(today)` + approved requests. |
+| M3-5 | As an employee, I can WFH at most **2 days per calendar month** | `create_request` refuses WFH that would exceed `wfh_monthly_limit()` (= 2) in any month the range touches, counting pending + approved; half day = 0.5. Requests tab shows "WFH left this month". |
+| M3-6 | As a female employee, I get **2 extra menstrual WFH days per month**, privately | `request_menstrual_wfh(date)`: one weekday at a time, auto-approved, unlocks remote check-in, does not use the normal WFH limit, limit `menstrual_wfh_monthly_limit()` (= 2). Managers and team views see only "WFH" with reason "Personal"; only the employee and HR can read `menstrual_wfh`. Eligibility = `employee_private.gender = 'female'` (gender is set by HR via the CSV `gender` column and is readable only by the employee and HR). |
 
-**Stretch:** monthly WFH limit; recurring WFH (e.g. every Friday).
+Decided 10 Dec 2026 (PE with HR input): limits are constants in `0004_wfh_limits.sql`; changing them is a one-line migration.
+
+**Stretch:** recurring WFH (e.g. every Friday); HR screen to change the limits without a migration.
 
 ---
 

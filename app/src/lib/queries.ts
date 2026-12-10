@@ -3,7 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { useMe } from './auth';
 import { todayIst } from './format';
 import { supabase } from './supabase';
-import type { Attendance, DayPart, Employee, LeaveBalance, LeaveType, Notification, ReqKind, Request, TeamRow } from './types';
+import type { Attendance, DayPart, Employee, LeaveBalance, LeaveType, Notification, ReqKind, Request, TeamRow, WfhBalance } from './types';
 
 async function unwrap<T>(p: PromiseLike<{ data: T | null; error: unknown }>): Promise<T> {
   const { data, error } = await p;
@@ -145,6 +145,38 @@ export function useCreateRequest() {
           p_leave_type_id: v.leaveTypeId, p_reason: v.reason,
         }),
       ),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['requests'] }),
+  });
+}
+
+// ---------- WFH limits + menstrual WFH (0004) ----------
+
+export function useWfhBalance() {
+  const me = useMe();
+  return useQuery({
+    queryKey: ['requests', 'wfh-balance', me.id],
+    queryFn: () => unwrap<WfhBalance>(supabase.rpc('wfh_balance')),
+  });
+}
+
+// Ids of the caller's menstrual WFH requests. RLS: own + HR only, so managers never get these.
+export function useMyMenstrualIds() {
+  const me = useMe();
+  return useQuery({
+    queryKey: ['requests', 'menstrual-ids', me.id],
+    queryFn: async () => {
+      const rows = await unwrap<{ request_id: string }[]>(
+        supabase.from('menstrual_wfh').select('request_id').eq('employee_id', me.id),
+      );
+      return new Set(rows.map((r) => r.request_id));
+    },
+  });
+}
+
+export function useRequestMenstrualWfh() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (date: string) => unwrap<Request>(supabase.rpc('request_menstrual_wfh', { p_date: date })),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['requests'] }),
   });
 }

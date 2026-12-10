@@ -27,6 +27,12 @@ export type Request = {
   leave_type?: Pick<LeaveType, 'name'> | null;
 };
 
+// From rpc wfh_balance(); menstrual_* are null when the employee is not eligible.
+export type WfhBalance = {
+  month: string; wfh_used: number; wfh_limit: number;
+  menstrual_used: number | null; menstrual_limit: number | null;
+};
+
 export type Notification = {
   id: string; title: string; body: string | null; link: string | null; read_at: string | null; created_at: string;
 };

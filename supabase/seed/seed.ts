@@ -15,7 +15,9 @@ const LEAVE_TYPES = [
 type Row = {
   email: string; full_name: string; designation: string; department: string;
   manager_email: string; role: string; joined_on: string;
+  gender?: string; // optional column; stored in employee_private (own + HR only), drives menstrual WFH
 };
+const GENDERS = ['female', 'male', 'other'];
 
 function env(name: string): string {
   const v = process.env[name]?.trim();
@@ -33,6 +35,7 @@ function readCsv(path: string): Row[] {
     const row = Object.fromEntries(cols.map((c, j) => [c, cells[j]])) as Row;
     row.email = row.email.toLowerCase();
     row.manager_email = row.manager_email.toLowerCase();
+    if (row.gender !== undefined) row.gender = row.gender.toLowerCase();
     return row;
   });
 }
@@ -45,6 +48,7 @@ function validate(rows: Row[], domains: string[]) {
     if (!r.full_name) throw new Error(`${r.email}: full_name is empty`);
     if (!ROLES.includes(r.role as (typeof ROLES)[number])) throw new Error(`${r.email}: bad role "${r.role}"`);
     if (r.joined_on && Number.isNaN(Date.parse(r.joined_on))) throw new Error(`${r.email}: bad joined_on`);
+    if (r.gender && !GENDERS.includes(r.gender)) throw new Error(`${r.email}: gender must be ${GENDERS.join('/')} or empty`);
     if (emails.has(r.email)) throw new Error(`${r.email}: duplicate`);
     emails.add(r.email);
   }
@@ -96,6 +100,16 @@ async function main() {
     const { error } = await db.from('employees')
       .update({ manager_id: r.manager_email ? ids.get(r.manager_email) : null })
       .eq('id', ids.get(r.email)!);
+    if (error) throw new Error(`${r.email}: ${error.message}`);
+  }
+
+  // Pass 3: private gender, only when the CSV has a gender column (empty cell clears it).
+  for (const r of rows) {
+    if (r.gender === undefined) continue;
+    const id = ids.get(r.email)!;
+    const { error } = r.gender
+      ? await db.from('employee_private').upsert({ employee_id: id, gender: r.gender })
+      : await db.from('employee_private').delete().eq('employee_id', id);
     if (error) throw new Error(`${r.email}: ${error.message}`);
   }
 
