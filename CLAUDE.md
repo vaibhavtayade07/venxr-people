@@ -18,15 +18,15 @@ Read `docs/PRD.md` before any work. It is the full spec: scope, data model, RPC 
 
 ## Progress
 Update this list as milestones (PRD §17) complete.
-- [ ] 1 Repo + Expo scaffold + theme
-- [ ] 2 Schema + RLS + RPC migrations
-- [ ] 3 Seed script
-- [ ] 4 Email OTP login + profile
+- [x] 1 Repo + Expo scaffold + theme
+- [ ] 2 Schema + RLS + RPC migrations — written; `supabase/tests/rpc.sql` passes on local Postgres 15; not yet pushed to the Supabase project
+- [ ] 3 Seed script — written and validated; not yet run against the real project
+- [ ] 4 Email OTP login + profile — code done, untested on a phone
 - [ ] 5 First APK via EAS
-- [ ] 6 Consent + check-in/out + counter
-- [ ] 7 WFH request + approval
-- [ ] 8 Leave + balances + approval
-- [ ] 9 Team views + CSV + notifications
+- [ ] 6 Consent + check-in/out + counter — code done, untested on a phone
+- [ ] 7 WFH request + approval — code done, untested on a phone
+- [ ] 8 Leave + balances + approval — code done, untested on a phone
+- [ ] 9 Team views + CSV + notifications — code done, untested on a phone
 - [ ] 10 UAT + final APK
 - [ ] 11 Onboard 10+ employees
 - [ ] 12 README + ARCHITECTURE.md
