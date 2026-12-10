@@ -13,10 +13,18 @@ const LEAVE_TYPES = [
 ]; // confirm quotas with HR (PRD open question 3)
 // Starter badges (M4); HR can add more in the app. Inserted once by name; existing badges and HR's edits are left alone.
 const STARTER_BADGES = [
-  { name: 'Star Performer', icon: 'star', description: 'Outstanding work that raised the bar.' },
-  { name: 'Team Player', icon: 'users', description: 'Went out of the way to help teammates.' },
-  { name: 'Innovator', icon: 'lightbulb', description: 'A new idea that made things better.' },
-  { name: 'Client Hero', icon: 'heart', description: 'Delighted a client.' },
+  { name: 'Campaign Rocket', icon: 'rocket', description: 'Launched a client campaign or media plan ahead of schedule.' },
+  { name: 'Data Wizard', icon: 'zap', description: 'Found an insight in data or AI output that changed a plan or saved budget.' },
+  { name: 'Client Hero', icon: 'heart', description: 'Earned glowing client feedback or saved a tough account.' },
+  { name: 'Big Idea', icon: 'lightbulb', description: 'A creative or product idea the team adopted.' },
+  { name: 'Team Player', icon: 'users', description: 'Helped another team hit their deadline.' },
+  { name: 'Deadline Crusher', icon: 'trophy', description: 'Delivered under pressure without dropping quality.' },
+  { name: 'Star Performer', icon: 'star', description: 'A consistently great month or quarter.' },
+  { name: 'Mentor', icon: 'users', description: 'Taught or onboarded teammates and interns.' },
+  { name: 'Process Fixer', icon: 'zap', description: 'Automated or simplified a repetitive task.' },
+  { name: 'Culture Champion', icon: 'heart', description: 'Organised events and kept team spirit up.' },
+  { name: 'Rookie of the Month', icon: 'star', description: 'Best contribution from a newcomer or intern.' },
+  { name: 'Customer Obsessed', icon: 'award', description: 'Went beyond the brief for a client.' },
 ];
 
 type Row = {
