@@ -3,7 +3,7 @@ import { CalendarDays, CircleCheckBig, House, User, Users, type LucideIcon } fro
 import { View } from 'react-native';
 
 import { useMe } from '../../lib/auth';
-import { useHasReports, usePendingApprovals, usePendingRegularisations } from '../../lib/queries';
+import { useHasReports, usePendingApprovals, usePendingExpenses, usePendingRegularisations } from '../../lib/queries';
 import { colors, fonts, radius } from '../../theme';
 
 // Design: active tab gets a lavender pill behind its icon.
@@ -18,7 +18,8 @@ export default function TabsLayout() {
   const { data: hasReports } = useHasReports();
   // Cosmetic only: the server still checks every team query (RLS + RPC).
   const showTeam = me.role === 'admin' || me.role === 'super_admin' || Boolean(hasReports);
-  const toApprove = (usePendingApprovals().data?.length ?? 0) + (usePendingRegularisations().data?.length ?? 0);
+  const toApprove = (usePendingApprovals().data?.length ?? 0) + (usePendingRegularisations().data?.length ?? 0)
+    + (usePendingExpenses().data?.length ?? 0);
 
   return (
     <Tabs

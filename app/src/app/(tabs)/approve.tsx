@@ -2,16 +2,18 @@ import { router } from 'expo-router';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { limitNote } from '../../components/ExpenseBits';
 import { Body, Button, Chip, Empty, ErrorText, Field, Hero, Loading, Screen, Segmented } from '../../components/ui';
-import { dateLabel, initials, rangeLabel, timeIst } from '../../lib/format';
+import { dateLabel, inr, initials, rangeLabel, timeIst } from '../../lib/format';
 import {
-  useBalances, useDecideRegularisation, useDecideRequest, usePendingApprovals, usePendingRegularisations, useWfhUsedFor,
+  useBalances, useDecideClaim, useDecideRegularisation, useDecideRequest, useExpenseCategories, usePendingApprovals,
+  usePendingExpenses, usePendingRegularisations, useWfhUsedFor,
 } from '../../lib/queries';
 import { errorMessage } from '../../lib/supabase';
-import type { Regularisation, Request } from '../../lib/types';
+import type { Expense, Regularisation, Request } from '../../lib/types';
 import { colors, fonts, radius, space, tints } from '../../theme';
 
-type Filter = 'all' | 'leave' | 'wfh' | 'fix';
+type Filter = 'all' | 'leave' | 'wfh' | 'exp' | 'fix';
 const PART = { full: 'full day', first_half: '1st half', second_half: '2nd half' } as const;
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 
@@ -20,28 +22,37 @@ const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
 export default function Approve() {
   const reqs = usePendingApprovals();
   const fixes = usePendingRegularisations();
+  const claims = usePendingExpenses();
   const [filter, setFilter] = useState<Filter>('all');
   const leave = (reqs.data ?? []).filter((r) => r.kind === 'leave');
   const wfh = (reqs.data ?? []).filter((r) => r.kind === 'wfh');
   const fixRows = fixes.data ?? [];
-  const total = leave.length + wfh.length + fixRows.length;
+  const expRows = claims.data ?? [];
+  const total = leave.length + wfh.length + fixRows.length + expRows.length;
+  const owed = expRows.reduce((s, e) => s + Number(e.amount), 0);
   const shown = filter === 'all' ? [...leave, ...wfh] : filter === 'leave' ? leave : filter === 'wfh' ? wfh : [];
 
   return (
     <Screen
       hero={<Hero title="Approvals" eyebrow={total ? `${total} waiting for you` : 'All caught up'} />}
-      refreshing={reqs.isRefetching || fixes.isRefetching}
-      onRefresh={() => { reqs.refetch(); fixes.refetch(); }}
+      refreshing={reqs.isRefetching || fixes.isRefetching || claims.isRefetching}
+      onRefresh={() => { reqs.refetch(); fixes.refetch(); claims.refetch(); }}
     >
       <Segmented value={filter} onChange={setFilter} options={[
         { value: 'all', label: `All · ${total}` }, { value: 'leave', label: `Leave · ${leave.length}` },
-        { value: 'wfh', label: `WFH · ${wfh.length}` }, { value: 'fix', label: `Fixes · ${fixRows.length}` },
+        { value: 'wfh', label: `WFH · ${wfh.length}` }, { value: 'exp', label: `Claims · ${expRows.length}` },
+        { value: 'fix', label: `Fixes · ${fixRows.length}` },
       ]} />
+      {filter === 'exp' && expRows.length > 0 && (
+        <Body muted style={{ marginTop: 12 }}>{inr(owed)} waiting on you. Once you approve, Finance pays it out.</Body>
+      )}
       {reqs.isLoading || fixes.isLoading ? <Loading /> : reqs.error ? <ErrorText>{errorMessage(reqs.error)}</ErrorText> : (
         <>
           {shown.map((r) => <RequestCard key={r.id} r={r} />)}
+          {(filter === 'all' || filter === 'exp') && expRows.map((e) => <ExpenseCard key={e.id} e={e} />)}
           {(filter === 'all' || filter === 'fix') && fixRows.map((g) => <FixCard key={g.id} g={g} />)}
-          {!shown.length && !(filter === 'all' || filter === 'fix' ? fixRows.length : 0) && <Empty text="Nothing waiting for you." />}
+          {!shown.length && !(filter === 'all' || filter === 'exp' ? expRows.length : 0)
+            && !(filter === 'all' || filter === 'fix' ? fixRows.length : 0) && <Empty text="Nothing waiting for you." />}
         </>
       )}
     </Screen>
@@ -49,8 +60,8 @@ export default function Approve() {
 }
 
 // Shared shell: who, when, what, why, then Approve / Reject (reject needs a comment).
-function Shell({ name, when, chip, reason, extra, onDecide, pending, employeeId }: {
-  name: string; when: string; chip: React.ReactNode; reason: React.ReactNode; extra?: React.ReactNode;
+function Shell({ name, when, chip, reason, extra, onDecide, pending, employeeId, approveLabel }: {
+  name: string; when: string; chip: React.ReactNode; reason: React.ReactNode; extra?: React.ReactNode; approveLabel?: string;
   onDecide: (approve: boolean, note: string) => Promise<void>; pending: boolean; employeeId: string;
 }) {
   const [rejecting, setRejecting] = useState(false);
@@ -86,7 +97,7 @@ function Shell({ name, when, chip, reason, extra, onDecide, pending, employeeId 
           <Button label={rejecting ? 'Confirm reject' : 'Reject'} variant="secondary" color={tints.danger.fg} disabled={pending}
             onPress={() => (rejecting ? go(false) : setRejecting(true))} />
         </View>
-        <View style={{ flex: 1 }}><Button label="Approve" onPress={() => go(true)} loading={pending} /></View>
+        <View style={{ flex: 1 }}><Button label={approveLabel ?? 'Approve'} onPress={() => go(true)} loading={pending} /></View>
       </View>
     </View>
   );
@@ -126,6 +137,33 @@ function WfhLine({ r }: { r: Request }) {
     <View style={st.extra}>
       <Body muted style={st.extraText}>{fmt(n)} regular WFH day{n === 1 ? '' : 's'} taken or pending that month</Body>
     </View>
+  );
+}
+
+function ExpenseCard({ e }: { e: Expense }) {
+  const decide = useDecideClaim();
+  const note = limitNote(Number(e.amount), useExpenseCategories().data?.find((c) => c.name === e.category));
+  return (
+    <Shell name={e.employee?.full_name ?? ''} employeeId={e.employee_id} pending={decide.isPending}
+      when={`${e.category} · ${dateLabel(e.spent_on)}`}
+      chip={<Text style={st.extraN}>{inr(e.amount)}</Text>}
+      reason={
+        <>
+          <Body>{e.description}</Body>
+          <Pressable onPress={() => router.push(`/expense/${e.id}`)} accessibilityRole="button" hitSlop={6}>
+            <Text style={{ fontFamily: fonts.strong, fontSize: 13, color: e.receipt_path ? colors.link : tints.warning.fg }}>
+              {e.receipt_path ? 'View receipt' : 'No receipt attached · details'}
+            </Text>
+          </Pressable>
+        </>
+      }
+      extra={note ? (
+        <View style={[st.extra, note.over && { backgroundColor: tints.warning.bg }]}>
+          <Body style={[st.extraText, { color: note.over ? tints.warning.fg : tints.success.fg }]}>{note.text}</Body>
+        </View>
+      ) : null}
+      approveLabel={note?.over ? 'Approve anyway' : undefined}
+      onDecide={async (approve, n) => { await decide.mutateAsync({ id: e.id, approve, note: n }); }} />
   );
 }
 

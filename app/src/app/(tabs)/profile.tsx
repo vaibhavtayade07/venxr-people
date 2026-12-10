@@ -17,6 +17,11 @@ export default function MyProfile() {
       <LeaveSummary />
       <ManagerSummary />
       <View style={[ui.card, { paddingVertical: 4, marginTop: 16 }]}>
+        {(me.role === 'admin' || me.role === 'super_admin') && (
+          <Row onPress={() => router.push('/finance')}>
+            <Body>Finance desk</Body><Body muted>Pay claims</Body>
+          </Row>
+        )}
         <Row onPress={() => router.push('/holidays')} style={{ borderBottomWidth: 0 }}>
           <Body>Company holidays</Body><Body muted>View</Body>
         </Row>
