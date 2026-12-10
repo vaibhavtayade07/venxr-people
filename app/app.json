@@ -43,7 +43,9 @@
           "locationWhenInUsePermission": "Venxr People reads your location only when you check in or check out, to confirm you are at the office.",
           "isAndroidBackgroundLocationEnabled": false
         }
-      ]
+      ],
+      "@react-native-community/datetimepicker",
+      "expo-sharing"
     ],
     "scheme": "venxrpeople",
     "runtimeVersion": {
