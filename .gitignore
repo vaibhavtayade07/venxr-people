@@ -1,0 +1,22 @@
+# secrets and personal data (PRD §14)
+.env
+.env.*
+!.env.example
+supabase/seed/employees.csv
+
+# deps and build output
+node_modules/
+.expo/
+dist/
+web-build/
+*.apk
+*.aab
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# local Claude settings
+.claude/settings.local.json
