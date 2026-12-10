@@ -597,6 +597,15 @@ Decided 10 Dec 2026 (PE with HR input): limits are constants in `0004_wfh_limits
 - Admin list filterable by month and status, export CSV.
 - RLS: same chain rules as requests; storage policy allows owner upload and chain/admin read.
 
+**Built (0008_expenses.sql, 10 Dec 2026), following the refreshed designs (pages 10–14):**
+| ID | Acceptance criteria |
+|---|---|
+| M5-1 | Home → Expense (or Requests → Expenses → +): receipt photo (camera or gallery, optional but flagged when missing), category (Travel ₹5,000, Client meeting ₹2,500, Small purchase ₹1,000, Other: soft limits, over-limit is flagged not refused), amount, date (last 90 days, not future), description. The receipt must be an object the claimant uploaded to their own folder. |
+| M5-2 | Manager chain or HR approves or rejects (reason required) in Approve → Claims; nobody decides their own claim. Over-limit cards say "Approve anyway". |
+| M5-3 | HR (acting as Finance, answers open question 7) uses Me → Finance desk: to pay, with managers, paid and rejected by month; Mark paid / Mark all paid; Send back with a reason; CSV of the month. Nobody marks their own claim paid. |
+| M5-4 | RLS: claims and receipts visible to the owner, their chain and HR only; no direct table writes. Tests 33–39 in `supabase/tests/rpc.sql`. |
+| Not built | Advances, receipt OCR ("we read the amount and date"), payout-run dates, editing a claim, reminders to the approver. |
+
 ### M6 — Policy document centre
 - Admin uploads PDF (`expo-document-picker`) with title, category, effective date → Storage bucket `policies`.
 - New upload for the same policy creates `version + 1`; old versions kept and listed.
@@ -665,7 +674,7 @@ src/app/
 > - **Holidays:** HR adds company holidays; they are not counted as leave or WFH days.
 > - **Approve cards** show the regular pool left after approval or the report's regular WFH days that month (never menstrual WFH). Notifications have All / Attendance / Requests filters, Mark all read and a Needs action group. Profile shows this month's stats, a leave and WFH summary, and the manager view (reporting line, team today).
 > - **Birthdays:** optional `birthday` (MM-DD) column in the CSV; colleagues see a banner on the day.
-> - **Not built:** distance from the office centre on Home (by decision), expenses (M5, needs a camera module and a new APK).
+> - **Not built:** distance from the office centre on Home (by decision). Expenses (M5) were added afterwards; they need APK 1.1.0 (camera module).
 
 ## 13. Design system (Venxr theme — Appendix A)
 
