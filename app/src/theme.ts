@@ -11,6 +11,11 @@ export const colors = {
   amber: '#FEC530', // pending, warnings
   lilac: '#B8A9FE', // badges and recognition
   white: '#FFFFFF',
+  // Neutrals and accessible text variants (not in Appendix A; chosen for >= 4.5:1 on white).
+  muted: '#4A4F66', // secondary text
+  placeholder: '#6B7088', // input placeholders
+  grey: '#9AA0B4', // cancelled / not checked-in chip tint
+  danger: '#B3261E', // error text (coral fails contrast as text on white)
 } as const;
 
 export const space = { xs: 8, sm: 16, md: 24, lg: 32, xl: 40, xxl: 56, xxxl: 72 } as const;
