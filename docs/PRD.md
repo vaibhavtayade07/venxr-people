@@ -628,6 +628,18 @@ Tables (future): `appraisal_cycles`, `appraisals(cycle_id, employee_id, self_rev
 Goals/KRAs with weightage agreed by employee and manager; progress updates; goals carried into the M8 form.
 Tables (future): `goals(employee_id, title, weight, status)`, `goal_updates(goal_id, progress_pct, note)`.
 
+**Built (0010_appraisals_goals.sql, 10 Dec 2026), must-haves only; approvals follow the manager line (like expenses after 0009):**
+| ID | Acceptance criteria |
+|---|---|
+| M8-1 | HR opens Me → Goals & appraisals → New appraisal cycle: name, period, rating scale (1–3/4/5/10), everyone or chosen people. Each participant is notified. Only HR creates or closes cycles. |
+| M8-2 | Employee writes a self-review → their manager line (HR only for someone with no manager) writes the review and a rating within the scale → HR closes the cycle; nothing changes after closing. Nobody reviews themself. |
+| M8-3 | Each person sees only their own appraisal; managers see their reports'; HR sees all (RLS). |
+| M9-1 | Employee or manager proposes a goal/KRA with a weight; the other side agrees it. Open goals weigh at most 100. Either side can drop a goal. |
+| M9-2 | The employee posts progress (0–100 % + note) on agreed goals; updates are kept. |
+| M9-3 | The appraisal form shows the person's agreed goals with weight, progress and weighted progress. |
+| Not built | Stretch items: skip-level and 360° reviews, calibration view, 1:1 notes, continuous feedback, team goal dashboard. |
+| Tests | 41–46 in `supabase/tests/rpc.sql`. |
+
 ---
 
 ## 12. Screens and navigation
