@@ -50,8 +50,12 @@ function Gate() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="consent" options={{ presentation: 'modal', headerShown: true, title: 'Location consent' }} />
         <Stack.Screen name="notifications" options={{ headerShown: true, title: 'Notifications' }} />
-        <Stack.Screen name="request/new" options={{ headerShown: true, title: 'New request' }} />        <Stack.Screen name="request/[id]" options={{ headerShown: true, title: 'Request' }} />
+        <Stack.Screen name="request/new" options={{ headerShown: true, title: 'New request' }} />
+        <Stack.Screen name="request/[id]" options={{ headerShown: true, title: 'Request' }} />
         <Stack.Screen name="team/attendance" options={{ headerShown: true, title: 'Team attendance' }} />
+        <Stack.Screen name="attendance/regularise" options={{ headerShown: true, title: 'Fix missed check-out' }} />
+        <Stack.Screen name="badges" options={{ headerShown: true, title: 'Badges' }} />
+        <Stack.Screen name="holidays" options={{ headerShown: true, title: 'Holidays' }} />
         <Stack.Screen name="profile/[id]" options={{ headerShown: true, title: 'Profile' }} />
         <Stack.Screen name="badge/give" options={{ headerShown: true, title: 'Recognise a colleague' }} />
         <Stack.Screen name="badge/manage" options={{ headerShown: true, title: 'Manage badges' }} />

@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Award, Bell, CalendarDays, Clock, Droplet, Laptop, ListChecks, MapPin } from 'lucide-react-native';
+import { Award, Bell, CalendarDays, Clock, Droplet, Flame, Laptop, ListChecks, MapPin } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
@@ -9,6 +9,7 @@ import {
 } from '../../components/ui';
 import { useMe } from '../../lib/auth';
 import { greeting, hmm, longDateLabel, minutesBetween, timeIst, todayIst } from '../../lib/format';
+import { BirthdayBanner, MissedCheckoutBanner, useRecentAttendance, useStreak, WeekStrip } from '../../components/AttendanceExtras';
 import { RequestRow } from '../../components/RequestRow';
 import { getFix, LocationError, openSettings } from '../../lib/geo';
 import {
@@ -58,6 +59,9 @@ export default function Home() {
   const [error, setError] = useState<{ text: string; settings?: boolean } | null>(null);
 
   const att = today.data;
+  const recent = useRecentAttendance();
+  const recentRows = recent.data ?? [];
+  const streak = useStreak(recentRows);
   const unread = notes.data?.filter((n) => !n.read_at).length ?? 0;
   const busy = locating || checkIn.isPending || checkOut.isPending;
 
@@ -96,7 +100,7 @@ export default function Home() {
   }
 
   const refreshing = today.isRefetching || wfh.isRefetching;
-  const onRefresh = () => { today.refetch(); wfh.refetch(); consent.refetch(); notes.refetch(); };
+  const onRefresh = () => { today.refetch(); wfh.refetch(); consent.refetch(); notes.refetch(); recent.refetch(); };
   const worked = att ? minutesBetween(att.check_in_at, att.check_out_at, now) : 0;
 
   const hero = (
@@ -142,9 +146,13 @@ export default function Home() {
               <View style={st.facts}>
                 {att ? (
                   <>
-                    <Fact icon={Clock}>In at {timeIst(att.check_in_at)}{att.check_out_at ? ` · out ${timeIst(att.check_out_at)}` : ''}</Fact>
+                    <Fact icon={Clock}>
+                      In at {timeIst(att.check_in_at)} · {att.late_minutes > 0 ? `${att.late_minutes} min late` : 'on time'}
+                      {att.check_out_at ? ` · out ${timeIst(att.check_out_at)}` : ''}
+                    </Fact>
                     <Fact icon={att.mode === 'wfh' ? Laptop : MapPin}>{att.mode === 'wfh' ? 'Working from home' : 'Inside the Venxr office'}</Fact>
                     {att.auto_closed && <Fact icon={Clock} warn>Auto checked-out — missed punch</Fact>}
+                    {streak >= 2 && <Fact icon={Flame} warn>{streak}-day on-time streak</Fact>}
                   </>
                 ) : (
                   <Fact icon={wfh.data ? Laptop : MapPin}>
@@ -153,6 +161,8 @@ export default function Home() {
                 )}
               </View>
             </View>
+
+            <WeekStrip rows={recentRows} />
 
             {!att && (
               <Button big label={locating ? 'Getting location…' : 'Check in'} onPress={onCheckIn} loading={busy && !locating} disabled={busy} />
@@ -168,6 +178,8 @@ export default function Home() {
         )}
       </View>
 
+      <MissedCheckoutBanner rows={recentRows} />
+
       <Section title="Quick actions" />
       <View style={st.actions}>
         <Action icon={CalendarDays} tint="leave" label="Leave" onPress={() => router.push({ pathname: '/request/new', params: { kind: 'leave' } })} />
@@ -178,6 +190,7 @@ export default function Home() {
 
       <ThisMonth />
       <RecentRequests />
+      <BirthdayBanner />
       <TeamToday />
     </Screen>
   );
