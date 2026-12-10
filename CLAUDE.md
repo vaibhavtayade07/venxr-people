@@ -20,7 +20,7 @@ Read `docs/PRD.md` before any work. It is the full spec: scope, data model, RPC 
 Update this list as milestones (PRD §17) complete.
 - [x] 1 Repo + Expo scaffold + theme
 - [x] 2 Schema + RLS + RPC migrations — pushed to project `nerlomylmnjjwanpxtcf`; `supabase/tests/rpc.sql` runs there without error (rolled back)
-- [ ] 3 Seed script — written and validated; not yet run against the real project
+- [ ] 3 Seed script — run on the project with 4 sample accounts + PE test account; real office coordinates set; real employee list still to come
 - [ ] 4 Email OTP login + profile — code done, untested on a phone
 - [ ] 5 First APK via EAS
 - [ ] 6 Consent + check-in/out + counter — code done, untested on a phone

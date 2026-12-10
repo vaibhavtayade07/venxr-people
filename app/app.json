@@ -48,6 +48,9 @@
       "expo-sharing"
     ],
     "scheme": "venxrpeople",
+    "updates": {
+      "url": "https://u.expo.dev/1f4614e9-9b5b-4fd1-b45e-bd7724613f92"
+    },
     "runtimeVersion": {
       "policy": "appVersion"
     },
