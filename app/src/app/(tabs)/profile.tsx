@@ -4,11 +4,13 @@ import { Alert, View } from 'react-native';
 import { LeaveSummary, ManagerSummary, MonthStats } from '../../components/ProfileExtras';
 import { ProfileHero, ProfileView } from '../../components/ProfileView';
 import { Body, Button, Row, Screen, s as ui } from '../../components/ui';
-import { useAuth, useMe } from '../../lib/auth';
+import { isManagerOrAdmin, useAuth, useMe } from '../../lib/auth';
+import { useHasReports } from '../../lib/queries';
 import { tints } from '../../theme';
 
 export default function MyProfile() {
   const me = useMe();
+  const { data: hasReports } = useHasReports();
   const { signOut } = useAuth();
   return (
     <Screen hero={<ProfileHero employee={me} />}>
@@ -17,9 +19,9 @@ export default function MyProfile() {
       <LeaveSummary />
       <ManagerSummary />
       <View style={[ui.card, { paddingVertical: 4, marginTop: 16 }]}>
-        {(me.role === 'admin' || me.role === 'super_admin') && (
+        {isManagerOrAdmin(me, Boolean(hasReports)) && (
           <Row onPress={() => router.push('/finance')}>
-            <Body>Finance desk</Body><Body muted>Pay claims</Body>
+            <Body>Finance desk</Body><Body muted>Team claims</Body>
           </Row>
         )}
         <Row onPress={() => router.push('/holidays')} style={{ borderBottomWidth: 0 }}>

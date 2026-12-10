@@ -42,7 +42,7 @@ export default function ExpenseDetail() {
           done: Boolean(e.decided_at),
         },
     ...(e.status === 'rejected' || e.status === 'withdrawn' ? [] : [{
-      label: 'Paid by Finance', sub: e.paid_at ? `Paid to your salary account · ${day(e.paid_at)}` : 'Paid to your salary account in the next run',
+      label: 'Paid', sub: e.paid_at ? `Marked paid · ${day(e.paid_at)}` : `${e.approver?.full_name ?? 'Your manager'} marks it paid`,
       done: e.status === 'paid',
     }]),
   ];

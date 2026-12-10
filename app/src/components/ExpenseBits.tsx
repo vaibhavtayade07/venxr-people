@@ -22,7 +22,7 @@ export function limitNote(amount: number, cat: ExpenseCategory | undefined): { t
 export function statusLine(e: Expense): string {
   switch (e.status) {
     case 'submitted': return `Submitted · with ${e.approver?.full_name ?? 'HR'}`;
-    case 'approved': return `Approved${e.decider ? ` by ${e.decider.full_name}` : ''} · Finance pays it next`;
+    case 'approved': return `Approved${e.decider ? ` by ${e.decider.full_name}` : ''} · waiting to be paid`;
     case 'paid': return `Paid · ${e.paid_at ? dateLabel(e.paid_at.slice(0, 10)) : ''}`;
     case 'rejected': return `Rejected${e.decider ? ` by ${e.decider.full_name}` : ''}: "${e.reject_reason ?? ''}"`;
     default: return 'Withdrawn';

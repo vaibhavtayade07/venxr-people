@@ -44,7 +44,7 @@ export default function Approve() {
         { value: 'fix', label: `Fixes · ${fixRows.length}` },
       ]} />
       {filter === 'exp' && expRows.length > 0 && (
-        <Body muted style={{ marginTop: 12 }}>{inr(owed)} waiting on you. Once you approve, Finance pays it out.</Body>
+        <Body muted style={{ marginTop: 12 }}>{inr(owed)} waiting on you. After approving, mark them paid in Me → Finance desk.</Body>
       )}
       {reqs.isLoading || fixes.isLoading ? <Loading /> : reqs.error || claims.error ? <ErrorText>{errorMessage(reqs.error ?? claims.error)}</ErrorText> : (
         <>

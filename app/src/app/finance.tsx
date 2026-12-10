@@ -6,9 +6,9 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { ExpenseRow, expenseRef } from '../components/ExpenseBits';
 import { Body, Button, Empty, ErrorText, Field, Loading, Screen, Segmented, s as ui } from '../components/ui';
-import { useMe } from '../lib/auth';
+import { isManagerOrAdmin, useMe } from '../lib/auth';
 import { dateLabel, inr, initials, todayIst } from '../lib/format';
-import { useFinanceExpenses, usePayClaims, useSendBackClaim } from '../lib/queries';
+import { useFinanceExpenses, useHasReports, usePayClaims, useSendBackClaim } from '../lib/queries';
 import { errorMessage } from '../lib/supabase';
 import type { Expense } from '../lib/types';
 import { colors, fonts, radius, space, tints } from '../theme';
@@ -28,11 +28,13 @@ function shiftMonth(ym: string, n: number) {
 const monthName = (ym: string) => new Date(`${ym}-01T00:00:00Z`).toLocaleDateString('en-IN', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 const csvCell = (v: unknown) => `"${String(v ?? '').replace(/"/g, '""')}"`;
 
-// Finance desk (design page 14), for HR acting as Finance. Open claims show whatever the month;
+// Finance desk (design page 14). Since 0009 the claimant's manager line approves and pays, so this lists the
+// claims of the caller's team (HR also sees people with no manager). Open claims show whatever the month;
 // paid and rejected ones, and the CSV, follow the chosen month (by date spent). The server checks the role.
 export default function FinanceDesk() {
   const me = useMe();
-  const isHr = me.role === 'admin' || me.role === 'super_admin';
+  const { data: hasReports } = useHasReports();
+  const allowed = isManagerOrAdmin(me, Boolean(hasReports));
   const [ym, setYm] = useState(todayIst().slice(0, 7));
   const { from, to } = monthRange(ym);
   const q = useFinanceExpenses(from, to);
@@ -41,7 +43,7 @@ export default function FinanceDesk() {
   const [skip, setSkip] = useState<Set<string>>(new Set());   // to-pay claims the user unticked
   const [error, setError] = useState<string | null>(null);
 
-  const rows = q.data ?? [];
+  const rows = (q.data ?? []).filter((e) => e.employee_id !== me.id);   // your own claims go to your manager
   const inMonth = (e: Expense) => e.spent_on >= from && e.spent_on <= to;
   const lists = useMemo(() => ({
     pay: rows.filter((e) => e.status === 'approved'),
@@ -50,9 +52,9 @@ export default function FinanceDesk() {
     rejected: rows.filter((e) => e.status === 'rejected' && inMonth(e)),
   }), [rows, from, to]);   // eslint-disable-line react-hooks/exhaustive-deps
   const sum = (l: Expense[]) => l.reduce((s, e) => s + Number(e.amount), 0);
-  const selected = lists.pay.filter((e) => !skip.has(e.id) && e.employee_id !== me.id);
+  const selected = lists.pay.filter((e) => !skip.has(e.id));
 
-  if (!isHr) return <Screen><Empty text="The Finance desk is for HR." /></Screen>;
+  if (!allowed) return <Screen><Empty text="The Finance desk is for managers: it lists your team's claims." /></Screen>;
 
   function payNow(list: Expense[]) {
     setError(null);
@@ -107,7 +109,7 @@ export default function FinanceDesk() {
         <>
           {!lists.pay.length && <Empty text="Nothing to pay right now." />}
           {lists.pay.map((e) => (
-            <PayCard key={e.id} e={e} mine={e.employee_id === me.id} on={!skip.has(e.id)}
+            <PayCard key={e.id} e={e} on={!skip.has(e.id)}
               toggle={() => setSkip((s) => { const n = new Set(s); if (n.has(e.id)) n.delete(e.id); else n.add(e.id); return n; })}
               onPay={() => payNow([e])} paying={pay.isPending} />
           ))}
@@ -145,14 +147,14 @@ function Total({ tint, label, list, sum }: { tint: keyof typeof tints; label: st
   );
 }
 
-function PayCard({ e, mine, on, toggle, onPay, paying }: {
-  e: Expense; mine: boolean; on: boolean; toggle: () => void; onPay: () => void; paying: boolean;
+function PayCard({ e, on, toggle, onPay, paying }: {
+  e: Expense; on: boolean; toggle: () => void; onPay: () => void; paying: boolean;
 }) {
   const sendBack = useSendBackClaim();
   const [sending, setSending] = useState(false);
   const [note, setNote] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const Box = on && !mine ? SquareCheck : Square;
+  const Box = on ? SquareCheck : Square;
 
   async function back() {
     setError(null);
@@ -167,8 +169,8 @@ function PayCard({ e, mine, on, toggle, onPay, paying }: {
   return (
     <View style={st.card}>
       <View style={st.head}>
-        <Pressable onPress={toggle} disabled={mine} accessibilityRole="checkbox" accessibilityState={{ checked: on && !mine, disabled: mine }} hitSlop={8}>
-          <Box color={mine ? colors.grey : colors.navy} size={22} strokeWidth={2} />
+        <Pressable onPress={toggle} accessibilityRole="checkbox" accessibilityState={{ checked: on }} hitSlop={8}>
+          <Box color={colors.navy} size={22} strokeWidth={2} />
         </Pressable>
         <View style={st.avatar}><Text style={st.avatarText}>{initials(e.employee?.full_name ?? '')}</Text></View>
         <View style={{ flex: 1 }}>
@@ -181,10 +183,9 @@ function PayCard({ e, mine, on, toggle, onPay, paying }: {
         Approved{e.decider ? ` by ${e.decider.full_name}` : ''}{e.decided_at ? ` · ${dateLabel(e.decided_at.slice(0, 10))}` : ''}
         {e.receipt_path ? '' : ' · no receipt'}
       </Body>
-      {mine && <Body style={{ fontSize: 12, color: tints.warning.fg }}>Your own claim: another HR person marks it paid.</Body>}
       {sending && <Field label="Reason for sending back" value={note} onChangeText={setNote} multiline maxLength={300} placeholder="Receipt date doesn't match" />}
       <ErrorText>{error}</ErrorText>
-      {!mine && (
+      {(
         <View style={st.actions}>
           <View style={{ flex: 1 }}>
             <Button label={sending ? 'Confirm send back' : 'Send back'} variant="secondary" color={tints.danger.fg}

@@ -121,13 +121,13 @@ export default function NewExpense() {
         <Text style={st.nextEyebrow}>WHAT HAPPENS NEXT</Text>
         <View style={st.steps}>
           <Step n={1} text={`${manager.data?.full_name.split(' ')[0] ?? 'HR'} approves`} />
-          <Step n={2} text="Finance pays" />
+          <Step n={2} text="They mark it paid" />
           <Step n={3} text="In your salary account" />
         </View>
         {!receipt && (
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
             <Info color={tints.warning.fg} size={16} strokeWidth={2} style={{ marginTop: 2 }} />
-            <Body style={{ flex: 1, fontSize: 12, color: tints.warning.fg }}>No receipt attached. Your manager and Finance will see that.</Body>
+            <Body style={{ flex: 1, fontSize: 12, color: tints.warning.fg }}>No receipt attached. Your manager will see that.</Body>
           </View>
         )}
       </View>
