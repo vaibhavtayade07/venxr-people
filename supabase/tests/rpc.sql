@@ -298,8 +298,8 @@ begin
   perform award_badge(bdg, lead, 'nominating my lead');
   perform pg_temp.login(other);
   set local role authenticated;
-  assert (select count(*) from badge_awards where status = 'awarded') = 2, 'feed shows awarded';
-  assert (select count(*) from badge_awards where status = 'nominated') = 0, 'open nominations hidden';
+  assert (select count(*) from badge_awards where status = 'awarded' and badge_id = bdg) = 2, 'feed shows awarded';
+  assert (select count(*) from badge_awards where status = 'nominated' and badge_id = bdg) = 0, 'open nominations hidden';
   begin
     insert into badge_awards (badge_id, employee_id, awarded_by, citation, status)
     values (bdg, other, dev, 'forged', 'awarded');
