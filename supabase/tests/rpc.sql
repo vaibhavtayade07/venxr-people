@@ -50,6 +50,9 @@ declare
   sick uuid;
   earned uuid;
   mental uuid;
+  ex expenses;
+  ex2 expenses;
+  rpath text := '00000000-0000-0000-0000-0000000000a3/t-receipt.jpg';
 begin
   -- 1. distance self-check: 0.01° latitude ≈ 1112 m
   assert round(distance_m(18.5204, 73.8567, 18.5304, 73.8567)) = 1112, 'distance_m self-check';
@@ -425,6 +428,120 @@ begin
   exception when others then
     assert sqlerrm = 'That day is a holiday', sqlerrm;
   end;
+
+  -- ---------- 0008 expenses ----------
+  -- 33. claim goes to the manager; refs start at EXP-1001; manager is notified
+  perform pg_temp.login(dev);
+  select * into ex from create_claim('Client meeting', 1850, ist_today() - 2, 'Lunch with client', null);
+  assert ex.status = 'submitted' and ex.approver_id = lead and ex.ref >= 1001, 'claim submitted to lead';
+  assert exists (select 1 from notifications where employee_id = lead and title = 'Expense claim'), 'lead notified of claim';
+  begin
+    perform create_claim('Travel', 500, ist_today() + 1, 'future', null);
+    raise exception 'FAIL: future claim';
+  exception when others then
+    assert sqlerrm = 'Date spent cannot be in the future', sqlerrm;
+  end;
+
+  -- 34. receipt must be an uploaded object in the claimant's own folder
+  begin
+    perform create_claim('Travel', 500, ist_today(), 'cab', rpath);
+    raise exception 'FAIL: missing receipt accepted';
+  exception when others then
+    assert sqlerrm like 'Receipt upload not found%', sqlerrm;
+  end;
+  reset role;
+  insert into storage.objects (bucket_id, name, owner) values ('receipts', rpath, dev);
+  insert into storage.objects (bucket_id, name, owner) values ('receipts', '00000000-0000-0000-0000-0000000000a4/x.jpg', other);
+  perform pg_temp.login(dev);
+  begin
+    perform create_claim('Travel', 500, ist_today(), 'cab', '00000000-0000-0000-0000-0000000000a4/x.jpg');
+    raise exception 'FAIL: someone else''s receipt accepted';
+  exception when others then
+    assert sqlerrm like 'Receipt upload not found%', sqlerrm;
+  end;
+  select * into ex2 from create_claim('Travel', 6800, ist_today() - 1, 'Flight for pitch', rpath);
+  assert ex2.receipt_path = rpath, 'receipt attached';
+
+  -- 35. storage RLS: own folder only for uploads; chain and HR can read a report's receipt, others cannot
+  perform pg_temp.login(other);
+  set local role authenticated;
+  assert (select count(*) from storage.objects where name = rpath) = 0, 'other cannot read dev receipt';
+  begin
+    insert into storage.objects (bucket_id, name) values ('receipts', '00000000-0000-0000-0000-0000000000a3/evil.jpg');
+    raise exception 'FAIL: upload into another folder';
+  exception when insufficient_privilege then null;
+  end;
+  reset role;
+  perform pg_temp.login(lead);
+  set local role authenticated;
+  assert (select count(*) from storage.objects where name = rpath) = 1, 'lead reads report receipt';
+  reset role;
+
+  -- 36. approval: not your own, chain only, reason needed to reject
+  perform pg_temp.login(dev);
+  begin
+    perform decide_claim(ex.id, true);
+    raise exception 'FAIL: self-approved claim';
+  exception when others then
+    assert sqlerrm = 'You cannot approve your own claim', sqlerrm;
+  end;
+  perform pg_temp.login(other);
+  begin
+    perform decide_claim(ex.id, true);
+    raise exception 'FAIL: off-chain claim decision';
+  exception when others then
+    assert sqlerrm = 'Not allowed', sqlerrm;
+  end;
+  perform pg_temp.login(lead);
+  begin
+    perform decide_claim(ex.id, false, ' ');
+    raise exception 'FAIL: reject without reason';
+  exception when others then
+    assert sqlerrm = 'Please add a reason when rejecting', sqlerrm;
+  end;
+  select * into ex from decide_claim(ex.id, true);
+  select * into ex2 from decide_claim(ex2.id, true);
+  assert ex.status = 'approved' and ex.decided_by = lead, 'lead approved';
+
+  -- 37. only HR pays; nobody pays their own claim
+  begin
+    perform pay_claims(array[ex.id]);
+    raise exception 'FAIL: manager paid';
+  exception when others then
+    assert sqlerrm like 'Only Finance%', sqlerrm;
+  end;
+  perform pg_temp.login(ceo);
+  assert pay_claims(array[ex.id]) = 1, 'one claim paid';
+  assert (select status from expenses where id = ex.id) = 'paid', 'status paid';
+  assert exists (select 1 from notifications where employee_id = dev and title = 'Expense paid'), 'dev told it is paid';
+  select * into ex from create_claim('Small purchase', 300, ist_today(), 'ink', null);
+  update expenses set status = 'approved' where id = ex.id;  -- fixture: the CEO has no manager to approve it
+  begin
+    perform pay_claims(array[ex.id]);
+    raise exception 'FAIL: paid own claim';
+  exception when others then
+    assert sqlerrm = 'You cannot mark your own claim paid', sqlerrm;
+  end;
+
+  -- 38. Finance sends an approved claim back; it ends rejected with the reason
+  select * into ex2 from send_back_claim(ex2.id, 'Receipt amount does not match');
+  assert ex2.status = 'rejected' and ex2.reject_reason = 'Receipt amount does not match', 'sent back';
+
+  -- 39. visibility and withdraw: off-chain colleagues see nothing; only the owner withdraws a waiting claim
+  perform pg_temp.login(dev);
+  select * into ex from create_claim('Other', 120, ist_today(), 'parking', null);
+  perform pg_temp.login(other);
+  set local role authenticated;
+  assert (select count(*) from expenses where employee_id = dev) = 0, 'other sees no dev claims';
+  reset role;
+  begin
+    perform withdraw_claim(ex.id);
+    raise exception 'FAIL: other withdrew';
+  exception when others then
+    assert sqlerrm like 'Only your own claims%', sqlerrm;
+  end;
+  perform pg_temp.login(dev);
+  assert (select status from withdraw_claim(ex.id)) = 'withdrawn', 'withdrawn';
 
   raise notice 'ALL TESTS PASSED';
 end $$;
