@@ -1,0 +1,39 @@
+// Row shapes from supabase/migrations/0001_schema.sql.
+export type Role = 'super_admin' | 'admin' | 'manager' | 'employee';
+export type ReqKind = 'leave' | 'wfh';
+export type ReqStatus = 'pending' | 'approved' | 'rejected' | 'cancelled';
+export type DayPart = 'full' | 'first_half' | 'second_half';
+
+export type Employee = {
+  id: string; email: string; full_name: string; photo_url: string | null;
+  designation: string | null; department: string | null; manager_id: string | null;
+  role: Role; joined_on: string | null; is_active: boolean;
+};
+
+export type Attendance = {
+  id: string; employee_id: string; work_date: string; mode: 'office' | 'wfh'; office_id: string | null;
+  check_in_at: string; check_out_at: string | null; auto_closed: boolean;
+};
+
+export type LeaveType = { id: string; name: string; yearly_quota: number };
+export type LeaveBalance = { employee_id: string; leave_type_id: string; year: number; used: number };
+
+export type Request = {
+  id: string; employee_id: string; kind: ReqKind; leave_type_id: string | null;
+  start_date: string; end_date: string; day_part: DayPart; days: number; reason: string;
+  status: ReqStatus; approver_id: string | null; decided_by: string | null; decided_at: string | null;
+  decision_note: string | null; created_at: string;
+  employee?: Pick<Employee, 'full_name' | 'department'>;
+  leave_type?: Pick<LeaveType, 'name'> | null;
+};
+
+export type Notification = {
+  id: string; title: string; body: string | null; link: string | null; read_at: string | null; created_at: string;
+};
+
+export type TeamRow = {
+  employee_id: string; full_name: string; email: string; department: string | null;
+  status: 'in_office' | 'wfh' | 'on_leave' | 'absent' | 'checked_out';
+  mode: 'office' | 'wfh' | null; check_in_at: string | null; check_out_at: string | null;
+  minutes: number | null; auto_closed: boolean;
+};

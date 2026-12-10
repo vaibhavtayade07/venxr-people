@@ -1,0 +1,86 @@
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useState } from 'react';
+import { StyleSheet, Text, View } from 'react-native';
+import { SafeAreaView } from 'react-native-safe-area-context';
+
+import { Body, Button, ErrorText, Field } from '../components/ui';
+import { errorMessage, supabase } from '../lib/supabase';
+import { colors, fonts, space } from '../theme';
+
+const RESEND_AFTER_S = 60;
+
+export default function Verify() {
+  const { email } = useLocalSearchParams<{ email: string }>();
+  const [code, setCode] = useState('');
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [wait, setWait] = useState(RESEND_AFTER_S);
+
+  useEffect(() => {
+    if (wait <= 0) return;
+    const t = setTimeout(() => setWait((w) => w - 1), 1000);
+    return () => clearTimeout(t);
+  }, [wait]);
+
+  async function verify(value = code) {
+    if (!/^\d{6}$/.test(value)) {
+      setError('Enter the 6-digit code from your email.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    const { error: e } = await supabase.auth.verifyOtp({ email, token: value, type: 'email' });
+    setBusy(false);
+    // On success the auth gate swaps to the signed-in screens.
+    if (e) setError(/expired|invalid/i.test(e.message) ? 'That code is wrong or expired. Try again or resend.' : errorMessage(e));
+  }
+
+  async function resend() {
+    setError(null);
+    const { error: e } = await supabase.auth.signInWithOtp({ email, options: { shouldCreateUser: false } });
+    if (e) setError(errorMessage(e));
+    else setWait(RESEND_AFTER_S);
+  }
+
+  return (
+    <SafeAreaView style={st.root}>
+      <View style={st.inner}>
+        <Text style={st.title}>Check your email</Text>
+        <Body muted>We sent a 6-digit code to {email}.</Body>
+        <View style={{ height: space.md }} />
+        <Field
+          label="Code"
+          value={code}
+          onChangeText={(t) => {
+            const digits = t.replace(/\D/g, '').slice(0, 6);
+            setCode(digits);
+            if (digits.length === 6) verify(digits);
+          }}
+          keyboardType="number-pad"
+          autoComplete="one-time-code"
+          textContentType="oneTimeCode"
+          maxLength={6}
+          placeholder="123456"
+          autoFocus
+        />
+        <ErrorText>{error}</ErrorText>
+        <Button label="Sign in" onPress={() => verify()} loading={busy} />
+        <View style={{ height: space.sm }} />
+        <Button
+          label={wait > 0 ? `Resend code in ${wait}s` : 'Resend code'}
+          variant="secondary"
+          onPress={resend}
+          disabled={wait > 0}
+        />
+        <View style={{ height: space.sm }} />
+        <Button label="Use a different email" variant="secondary" onPress={() => router.back()} />
+      </View>
+    </SafeAreaView>
+  );
+}
+
+const st = StyleSheet.create({
+  root: { flex: 1, backgroundColor: colors.bg },
+  inner: { flex: 1, justifyContent: 'center', padding: space.md },
+  title: { fontFamily: fonts.heading, fontSize: 28, color: colors.navy, marginBottom: space.xs },
+});
