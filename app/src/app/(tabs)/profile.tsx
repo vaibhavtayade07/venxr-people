@@ -27,8 +27,11 @@ export default function MyProfile() {
         <Row onPress={() => router.push('/appraisals')}>
           <Body>Goals & appraisals</Body><Body muted>Performance</Body>
         </Row>
-        <Row onPress={() => router.push('/holidays')} style={{ borderBottomWidth: 0 }}>
+        <Row onPress={() => router.push('/holidays')}>
           <Body>Company holidays</Body><Body muted>View</Body>
+        </Row>
+        <Row onPress={() => router.push('/policy-bot')} style={{ borderBottomWidth: 0 }}>
+          <Body>Ask HR policy</Body><Body muted>Chat</Body>
         </Row>
       </View>
       <View style={{ height: 24 }} />
