@@ -56,6 +56,8 @@ declare
   cyc appraisal_cycles;
   ap appraisals;
   gl goals;
+  pf peer_feedback;
+  oo one_on_ones;
 begin
   -- 1. distance self-check: 0.01° latitude ≈ 1112 m
   assert round(distance_m(18.5204, 73.8567, 18.5304, 73.8567)) = 1112, 'distance_m self-check';
@@ -674,6 +676,111 @@ begin
   exception when others then
     assert sqlerrm = 'This self-review is not open', sqlerrm;
   end;
+
+  -- ---------- 0011 performance stretch ----------
+  -- 47. skip-level: only above the direct manager, after the manager review
+  perform pg_temp.login(ceo);
+  select * into cyc from create_cycle('T stretch', ist_today() - 90, ist_today(), 5, array[dev]);
+  select * into ap from appraisals where cycle_id = cyc.id and employee_id = dev;
+  begin
+    perform submit_skip_review(ap.id, 'early');
+    raise exception 'FAIL: skip before manager review';
+  exception when others then
+    assert sqlerrm = 'Waiting for the manager review first', sqlerrm;
+  end;
+  perform pg_temp.login(dev);
+  perform submit_self_review(ap.id, 'did well');
+  perform pg_temp.login(lead);
+  perform submit_manager_review(ap.id, 'agreed', 3);
+  begin
+    perform submit_skip_review(ap.id, 'me again');
+    raise exception 'FAIL: direct manager added skip-level';
+  exception when others then
+    assert sqlerrm = 'Only a skip-level manager can add this', sqlerrm;
+  end;
+  perform pg_temp.login(other);
+  begin
+    perform submit_skip_review(ap.id, 'outsider');
+    raise exception 'FAIL: outsider added skip-level';
+  exception when others then
+    assert sqlerrm = 'Only a skip-level manager can add this', sqlerrm;
+  end;
+  perform pg_temp.login(ceo);
+  select * into ap from submit_skip_review(ap.id, 'Ready for more scope');
+  assert ap.skip_by = ceo, 'skip-level saved';
+
+  -- 48. calibration: HR only, reason required, original rating kept
+  perform pg_temp.login(lead);
+  begin
+    perform calibrate_rating(ap.id, 4, 'bump');
+    raise exception 'FAIL: manager calibrated';
+  exception when others then
+    assert sqlerrm = 'Only HR can calibrate ratings', sqlerrm;
+  end;
+  perform pg_temp.login(other);
+  begin
+    perform calibrate_rating(ap.id, 4, ' ');
+    raise exception 'FAIL: calibration without reason';
+  exception when others then
+    assert sqlerrm = 'Please add a reason for the change', sqlerrm;
+  end;
+  select * into ap from calibrate_rating(ap.id, 4, 'In line with Eng peers');
+  assert ap.calibrated_rating = 4 and ap.rating = 3, 'calibrated, original kept';
+
+  -- 49. 360 feedback: the reviewed person reads it without names; the manager line sees names
+  perform pg_temp.login(dev);
+  begin
+    perform request_peer_feedback(ap.id, dev);
+    raise exception 'FAIL: asked self';
+  exception when others then
+    assert sqlerrm = 'Pick someone other than the person being reviewed', sqlerrm;
+  end;
+  select * into pf from request_peer_feedback(ap.id, other);
+  perform pg_temp.login(other);
+  assert (select count(*) from my_peer_requests()) = 1, 'peer sees request';
+  perform give_peer_feedback(pf.id, 'Helpful in reviews');
+  perform pg_temp.login(dev);
+  assert (select peer_name from peer_feedback_for(ap.id)) is null, 'anonymous to the reviewed person';
+  assert (select text from peer_feedback_for(ap.id)) = 'Helpful in reviews', 'text visible';
+  set local role authenticated;
+  assert (select count(*) from peer_feedback) = 0, 'no direct table read for the reviewed person';
+  reset role;
+  perform pg_temp.login(lead);
+  assert (select peer_name from peer_feedback_for(ap.id)) = 'T Other', 'manager sees names';
+
+  -- 50. 1:1 check-ins: each side writes its own notes; outsiders cannot; no future months
+  select * into oo from save_one_on_one(dev, ist_today(), 'Discussed growth');
+  perform pg_temp.login(dev);
+  select * into oo from save_one_on_one(dev, ist_today(), 'Want to lead a project');
+  assert oo.manager_notes = 'Discussed growth' and oo.employee_notes = 'Want to lead a project', 'both sides kept';
+  begin
+    perform save_one_on_one(dev, ist_today() + 40, 'future');
+    raise exception 'FAIL: future month';
+  exception when others then
+    assert sqlerrm = 'Pick this month or an earlier one', sqlerrm;
+  end;
+  perform pg_temp.login(other);
+  begin
+    perform save_one_on_one(dev, ist_today(), 'outsider');
+    raise exception 'FAIL: outsider wrote 1:1';
+  exception when others then
+    assert sqlerrm = 'Not allowed', sqlerrm;
+  end;
+
+  -- 51. continuous feedback: not to yourself; seen by giver, receiver and the receiver's manager line
+  perform pg_temp.login(dev);
+  begin
+    perform give_feedback(dev, 'praise', 'me');
+    raise exception 'FAIL: feedback to self';
+  exception when others then
+    assert sqlerrm = 'Pick a colleague, not yourself', sqlerrm;
+  end;
+  perform give_feedback(other, 'praise', 'Great demo');
+  assert exists (select 1 from notifications where employee_id = other and title = 'You got praise'), 'receiver told';
+  perform pg_temp.login(lead);
+  set local role authenticated;
+  assert (select count(*) from feedback where to_id = other) = 0, 'lead outside other''s line sees nothing';
+  reset role;
 
   raise notice 'ALL TESTS PASSED';
 end $$;
