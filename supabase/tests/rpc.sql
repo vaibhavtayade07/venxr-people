@@ -503,17 +503,19 @@ begin
   select * into ex2 from decide_claim(ex2.id, true);
   assert ex.status = 'approved' and ex.decided_by = lead, 'lead approved';
 
-  -- 37. only HR pays; nobody pays their own claim
+  -- 37. the claimant's manager line pays (0009); others cannot; nobody pays their own claim
+  perform pg_temp.login(other);
   begin
     perform pay_claims(array[ex.id]);
-    raise exception 'FAIL: manager paid';
+    raise exception 'FAIL: off-chain paid';
   exception when others then
-    assert sqlerrm like 'Only Finance%', sqlerrm;
+    assert sqlerrm like 'Only the claimant''s manager%', sqlerrm;
   end;
-  perform pg_temp.login(ceo);
+  perform pg_temp.login(lead);
   assert pay_claims(array[ex.id]) = 1, 'one claim paid';
   assert (select status from expenses where id = ex.id) = 'paid', 'status paid';
   assert exists (select 1 from notifications where employee_id = dev and title = 'Expense paid'), 'dev told it is paid';
+  perform pg_temp.login(ceo);
   select * into ex from create_claim('Small purchase', 300, ist_today(), 'ink', null);
   update expenses set status = 'approved' where id = ex.id;  -- fixture: the CEO has no manager to approve it
   begin
@@ -523,7 +525,7 @@ begin
     assert sqlerrm = 'You cannot mark your own claim paid', sqlerrm;
   end;
 
-  -- 38. Finance sends an approved claim back; it ends rejected with the reason
+  -- 38. the manager line sends an approved claim back; it ends rejected with the reason
   select * into ex2 from send_back_claim(ex2.id, 'Receipt amount does not match');
   assert ex2.status = 'rejected' and ex2.reject_reason = 'Receipt amount does not match', 'sent back';
 
@@ -542,6 +544,22 @@ begin
   end;
   perform pg_temp.login(dev);
   assert (select status from withdraw_claim(ex.id)) = 'withdrawn', 'withdrawn';
+
+  -- 40. HR outside the manager line can neither see nor handle a claim (0009)
+  perform pg_temp.login(ceo);
+  update employees set role = 'admin' where id = other;
+  perform pg_temp.login(dev);
+  select * into ex from create_claim('Travel', 900, ist_today(), 'cab', null);
+  perform pg_temp.login(other);
+  begin
+    perform decide_claim(ex.id, true);
+    raise exception 'FAIL: HR outside the chain approved';
+  exception when others then
+    assert sqlerrm = 'Not allowed', sqlerrm;
+  end;
+  set local role authenticated;
+  assert (select count(*) from expenses where employee_id = dev) = 0, 'HR outside the chain sees no claims';
+  reset role;
 
   raise notice 'ALL TESTS PASSED';
 end $$;
