@@ -4,9 +4,13 @@ import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { DateField } from '../../components/DateField';
+import { PoolBar } from '../../components/PoolBar';
 import { Body, Button, Card, ErrorText, Field, Label, Loading, Screen, Segmented } from '../../components/ui';
-import { todayIst, weekdays } from '../../lib/format';
-import { useBalances, useCreateRequest, useLeaveTypes, useRequestMenstrualWfh, useWfhBalance } from '../../lib/queries';
+import { useMe } from '../../lib/auth';
+import { addDays, initials, todayIst, weekdays } from '../../lib/format';
+import {
+  useBalances, useCreateRequest, useEmployee, useHolidays, useLeaveTypes, useRequestMenstrualWfh, useWfhBalance,
+} from '../../lib/queries';
 import { errorMessage } from '../../lib/supabase';
 import type { DayPart, ReqKind } from '../../lib/types';
 import { colors, fonts, radius, space, tints } from '../../theme';
@@ -15,12 +19,6 @@ type FormKind = ReqKind | 'menstrual';
 
 const MONTH = new Date().toLocaleDateString('en-IN', { month: 'long', timeZone: 'Asia/Kolkata' });
 const fmt = (n: number) => (Number.isInteger(n) ? String(n) : n.toFixed(1));
-
-function addDays(ymd: string, n: number) {
-  const d = new Date(`${ymd}T00:00:00Z`);
-  d.setUTCDate(d.getUTCDate() + n);
-  return d.toISOString().slice(0, 10);
-}
 
 // Selectable card (design: leave type / request type). `fill` is the selected background.
 function Option({ title, sub, on, fill, icon: Icon, onPress }: {
@@ -43,6 +41,10 @@ export default function NewRequest() {
   const create = useCreateRequest();
   const menstrual = useRequestMenstrualWfh();
   const wfh = useWfhBalance();
+  const me = useMe();
+  const manager = useEmployee(me.manager_id);
+  const holidays = useHolidays();
+  const skip = (holidays.data ?? []).map((h) => h.day);
   const eligible = wfh.data?.menstrual_limit != null;
   const today = todayIst();
 
@@ -59,9 +61,13 @@ export default function NewRequest() {
   }, [types.data, leaveTypeId]);
 
   const single = start === end;
-  const days = kind === 'menstrual' ? weekdays(start, start)
-    : !single || dayPart === 'full' ? weekdays(start, end) : weekdays(start, end) > 0 ? 0.5 : 0;
+  const days = kind === 'menstrual' ? weekdays(start, start, skip)
+    : !single || dayPart === 'full' ? weekdays(start, end, skip) : weekdays(start, end, skip) > 0 ? 0.5 : 0;
   const isLeave = kind === 'leave';
+  const leaveType = types.data?.find((t) => t.id === leaveTypeId);
+  const isPrivate = isLeave && Boolean(leaveType?.is_private);
+  const bucket = leaveTypeId ? balances.data?.bucketOf(leaveTypeId) : undefined;
+  const regular = balances.data?.buckets.find((b) => b.key === 'regular');
 
   async function submit() {
     setError(null);
@@ -73,11 +79,12 @@ export default function NewRequest() {
         return setError(errorMessage(e));
       }
     }
-    if (!reason.trim()) return setError('Please add a reason.');
+    if (!isPrivate && !reason.trim()) return setError('Please add a reason.');
     if (isLeave && !leaveTypeId) return setError('Please choose a leave type.');
     try {
       const r = await create.mutateAsync({
-        kind, start, end, dayPart: single ? dayPart : 'full', leaveTypeId: isLeave ? leaveTypeId : null, reason: reason.trim(),
+        kind, start, end, dayPart: single ? dayPart : 'full', leaveTypeId: isLeave ? leaveTypeId : null,
+        reason: isPrivate ? '' : reason.trim(),
       });
       router.replace(`/request/${r.id}`);
     } catch (e) {
@@ -127,16 +134,27 @@ export default function NewRequest() {
       {isLeave && (
         types.isLoading ? <Loading /> : (
           <>
+            {regular && <PoolBar b={regular} />}
             <Label>Leave type</Label>
             <View style={st.grid}>
               {(types.data ?? []).map((t) => {
-                const b = balances.data?.find((x) => x.type.id === t.id);
+                const b = balances.data?.bucketOf(t.id);
+                const sub = !b ? `${t.yearly_quota} a year`
+                  : t.pool ? `From your ${fmt(b.quota)}` : `${fmt(b.available)} of ${fmt(b.quota)} left · separate`;
                 return (
-                  <Option key={t.id} title={t.name} sub={b ? `${fmt(b.available)} of ${fmt(b.quota)} left` : `${t.yearly_quota} a year`}
-                    on={leaveTypeId === t.id} fill={tints.leave.fg} onPress={() => setLeaveTypeId(t.id)} />
+                  <Option key={t.id} title={t.name} sub={sub}
+                    on={leaveTypeId === t.id} fill={t.is_private ? tints.rose.fg : tints.leave.fg} onPress={() => setLeaveTypeId(t.id)} />
                 );
               })}
             </View>
+            {isPrivate && bucket && (
+              <View style={[st.note, { backgroundColor: tints.rose.bg, marginTop: 0, marginBottom: space.sm }]}>
+                <Info color={tints.rose.fg} size={16} strokeWidth={2} style={{ marginTop: 2 }} />
+                <Body style={{ flex: 1, fontSize: 13 }}>
+                  {fmt(bucket.quota)} days a year{regular ? `, on top of your ${fmt(regular.quota)} regular days` : ''}. Taking one won't touch your regular balance.
+                </Body>
+              </View>
+            )}
           </>
         )
       )}
@@ -158,14 +176,39 @@ export default function NewRequest() {
               onChange={(v) => { setStart(v); if (end < v) setEnd(v); }} />
             <DateField label="To" value={end} minimumDate={start} onChange={setEnd} />
           </View>
-          <Field label="Reason" value={reason} onChangeText={setReason} multiline maxLength={500} placeholder="A short note for your manager" />
+          {!isPrivate && (
+            <Field label="Reason" value={reason} onChangeText={setReason} multiline maxLength={500} placeholder="A short note for your manager" />
+          )}
         </>
       )}
 
       <Card style={st.summary}>
-        <Body muted>{days === 0 ? 'Selected dates are only weekends.' : `${days} working day${days === 1 ? '' : 's'}`}</Body>
-        <Body muted style={{ fontSize: 12 }}>Sat & Sun not counted</Body>
+        <Body muted>{days === 0 ? 'Selected dates are only weekends or holidays.' : `${fmt(days)} working day${days === 1 ? '' : 's'}`}</Body>
+        <Body muted style={{ fontSize: 12 }}>Weekends & holidays not counted</Body>
       </Card>
+
+      {kind !== 'menstrual' && (
+        <Card style={st.goes}>
+          <View style={st.avatar}><Text style={st.avatarText}>{manager.data ? initials(manager.data.full_name) : 'HR'}</Text></View>
+          <View style={{ flex: 1 }}>
+            <Text style={st.goesTitle}>Goes to {manager.data?.full_name ?? 'HR'}</Text>
+            {isPrivate && (
+              <Body muted style={{ fontSize: 12 }}>They see "{leaveType?.name} leave · {fmt(days)} day{days === 1 ? '' : 's'}" only. No reason is shared.</Body>
+            )}
+          </View>
+        </Card>
+      )}
+
+      {days > 0 && (isLeave ? bucket : kind === 'wfh' && wfh.data) && (
+        <View style={st.after}>
+          <Text style={st.afterLabel}>After this request</Text>
+          <Text style={st.afterN}>
+            {isLeave && bucket
+              ? `${fmt(Math.max(0, bucket.available - days))} of ${fmt(bucket.quota)} ${bucket.key === 'regular' ? 'regular' : bucket.name.toLowerCase()}`
+              : `${fmt(Math.max(0, left(wfh.data!.wfh_limit, wfh.data!.wfh_used) - days))} of ${wfh.data!.wfh_limit} WFH this month`}
+          </Text>
+        </View>
+      )}
       <ErrorText>{error}</ErrorText>
       <Button
         label={kind === 'menstrual' ? 'Mark menstrual WFH' : isLeave ? 'Send for approval' : 'Request WFH'}
@@ -190,4 +233,11 @@ const st = StyleSheet.create({
   entitleOf: { fontFamily: fonts.strong, fontSize: 15 },
   note: { flexDirection: 'row', gap: 8, backgroundColor: colors.white, borderRadius: 14, padding: 12, marginTop: 8 },
   summary: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 14 },
+  goes: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 },
+  avatar: { width: 38, height: 38, borderRadius: 19, backgroundColor: colors.lavender, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { fontFamily: fonts.heading, fontSize: 13, color: colors.navy },
+  goesTitle: { fontFamily: fonts.strong, fontSize: 14, color: colors.graphite },
+  after: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingHorizontal: 4, marginBottom: 12 },
+  afterLabel: { fontFamily: fonts.body, fontSize: 13, color: colors.muted },
+  afterN: { fontFamily: fonts.strong, fontSize: 14, color: colors.navy },
 });

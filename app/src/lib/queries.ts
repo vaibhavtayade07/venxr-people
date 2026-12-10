@@ -4,8 +4,8 @@ import { useMe } from './auth';
 import { todayIst } from './format';
 import { supabase } from './supabase';
 import type {
-  Attendance, Badge, BadgeAward, BadgeIconName, DayPart, Employee, LeaveBalance, LeaveType, Notification, ReqKind, Request,
-  TeamRow, WfhBalance,
+  AttentionKind, AttentionRow, Attendance, Badge, BadgeAward, BadgeIconName, DayPart, Employee, Holiday, LeaveBalance, LeaveType,
+  Notification, Regularisation, ReqKind, Request, TeamRow, WfhBalance,
 } from './types';
 
 async function unwrap<T>(p: PromiseLike<{ data: T | null; error: unknown }>): Promise<T> {
@@ -74,6 +74,109 @@ export function useTeamAttendance(day: string) {
   return useQuery({
     queryKey: ['attendance', 'team', day],
     queryFn: () => unwrap<TeamRow[]>(supabase.rpc('team_attendance', { p_day: day })),
+  });
+}
+
+// Own attendance between two dates (week strip, streak, profile stats). RLS: own, reports, admin.
+export function useAttendanceRange(from: string, to: string, employeeId?: string) {
+  const me = useMe();
+  const who = employeeId ?? me.id;
+  return useQuery({
+    queryKey: ['attendance', 'range', who, from, to],
+    queryFn: () =>
+      unwrap<Attendance[]>(
+        supabase.from('attendance').select('*').eq('employee_id', who).gte('work_date', from).lte('work_date', to).order('work_date'),
+      ),
+  });
+}
+
+// ---------- 0006: missed check-out fixes, team attention, nudges ----------
+
+const REG_SELECT = '*, employee:employees!regularisations_employee_id_fkey(full_name), attendance:attendance(work_date, check_in_at)';
+
+export function useMyRegularisations() {
+  const me = useMe();
+  return useQuery({
+    queryKey: ['regularisations', 'mine', me.id],
+    queryFn: () =>
+      unwrap<Regularisation[]>(supabase.from('regularisations').select(REG_SELECT).eq('employee_id', me.id).order('created_at', { ascending: false })),
+  });
+}
+
+export function usePendingRegularisations() {
+  const me = useMe();
+  return useQuery({
+    queryKey: ['regularisations', 'approvals', me.id],
+    queryFn: () =>
+      unwrap<Regularisation[]>(
+        supabase.from('regularisations').select(REG_SELECT).eq('status', 'pending').neq('employee_id', me.id).order('created_at'),
+      ),
+  });
+}
+
+export function useRequestRegularisation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { workDate: string; out: string; reason: string }) =>
+      unwrap<Regularisation>(supabase.rpc('request_regularisation', { p_work_date: v.workDate, p_out: v.out, p_reason: v.reason })),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['regularisations'] });
+      qc.invalidateQueries({ queryKey: ['attendance'] });
+    },
+  });
+}
+
+export function useDecideRegularisation() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: string; approve: boolean; note: string }) =>
+      unwrap<Regularisation>(supabase.rpc('decide_regularisation', { p_id: v.id, p_approve: v.approve, p_note: v.note })),
+    onSuccess: () => {
+      qc.invalidateQueries({ queryKey: ['regularisations'] });
+      qc.invalidateQueries({ queryKey: ['attendance'] });
+    },
+  });
+}
+
+export function useTeamAttention() {
+  return useQuery({
+    queryKey: ['attendance', 'attention'],
+    queryFn: () => unwrap<AttentionRow[]>(supabase.rpc('team_attention')),
+  });
+}
+
+export function useNudge() {
+  return useMutation({
+    mutationFn: (v: { employeeId: string; kind: AttentionKind }) =>
+      unwrap(supabase.rpc('nudge', { p_employee_id: v.employeeId, p_kind: v.kind })),
+  });
+}
+
+// A report's regular (not menstrual) WFH days this month, for the approval card.
+export function useWfhUsedFor(employeeId: string) {
+  return useQuery({
+    queryKey: ['requests', 'wfh-used-for', employeeId],
+    queryFn: async () => Number(await unwrap<number>(supabase.rpc('wfh_used_for', { p_employee_id: employeeId }))),
+  });
+}
+
+// ---------- 0007: holidays ----------
+
+export function useHolidays() {
+  return useQuery({
+    queryKey: ['holidays'],
+    queryFn: () => unwrap<Holiday[]>(supabase.from('holidays').select('*').gte('day', `${todayIst().slice(0, 4)}-01-01`).order('day')),
+    staleTime: 10 * 60000,
+  });
+}
+
+// HR only (RLS holidays_write).
+export function useSaveHoliday() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { day: string; name: string; remove?: boolean }) =>
+      v.remove ? unwrap(supabase.from('holidays').delete().eq('day', v.day)) : unwrap(supabase.from('holidays').insert({ day: v.day, name: v.name })),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['holidays'] }),
   });
 }
 
@@ -217,29 +320,53 @@ export function useLeaveTypes() {
   });
 }
 
-export type BalanceRow = { type: LeaveType; quota: number; used: number; pending: number; available: number };
+// One bucket per leave pool (0007: "Regular leave", 24 days shared) and per un-pooled type (e.g. Mental health).
+export type Bucket = {
+  key: string; name: string; quota: number; used: number; pending: number; available: number; isPrivate: boolean;
+  parts: { type: LeaveType; used: number; pending: number }[];
+};
+export type Balances = { buckets: Bucket[]; bucketOf: (typeId: string) => Bucket | undefined };
 
+const POOL_NAMES: Record<string, string> = { regular: 'Regular leave' };
+
+// Mirrors leave_left() in 0007; the server re-checks on every request.
 export function useBalances(employeeId?: string) {
   const me = useMe();
   const who = employeeId ?? me.id;
   const year = Number(todayIst().slice(0, 4));
   return useQuery({
     queryKey: ['balances', who, year],
-    queryFn: async (): Promise<BalanceRow[]> => {
-      const [types, used, pending] = await Promise.all([
+    queryFn: async (): Promise<Balances> => {
+      const [types, pools, used, pending] = await Promise.all([
         unwrap<LeaveType[]>(supabase.from('leave_types').select('*').order('name')),
+        unwrap<{ name: string; yearly_quota: number }[]>(supabase.from('leave_pools').select('*')),
         unwrap<LeaveBalance[]>(supabase.from('leave_balances').select('*').eq('employee_id', who).eq('year', year)),
         unwrap<Pick<Request, 'leave_type_id' | 'days'>[]>(
           supabase.from('requests').select('leave_type_id, days').eq('employee_id', who).eq('kind', 'leave')
             .eq('status', 'pending').gte('start_date', `${year}-01-01`).lte('start_date', `${year}-12-31`),
         ),
       ]);
-      return types.map((t) => {
-        const u = Number(used.find((b) => b.leave_type_id === t.id)?.used ?? 0);
+      const map = new Map<string, Bucket>();
+      for (const t of types) {
+        const key = t.pool ?? t.id;
+        const pool = t.pool ? pools.find((p) => p.name === t.pool) : undefined;
+        let b = map.get(key);
+        if (!b) {
+          b = {
+            key, name: t.pool ? POOL_NAMES[t.pool] ?? t.pool : t.name, quota: Number(pool?.yearly_quota ?? t.yearly_quota),
+            used: 0, pending: 0, available: 0, isPrivate: t.is_private, parts: [],
+          };
+          map.set(key, b);
+        }
+        const u = Number(used.find((x) => x.leave_type_id === t.id)?.used ?? 0);
         const p = pending.filter((r) => r.leave_type_id === t.id).reduce((s, r) => s + Number(r.days), 0);
-        const quota = Number(t.yearly_quota);
-        return { type: t, quota, used: u, pending: p, available: quota - u - p };
-      });
+        b.parts.push({ type: t, used: u, pending: p });
+        b.used += u;
+        b.pending += p;
+      }
+      const buckets = [...map.values()].map((b) => ({ ...b, available: b.quota - b.used - b.pending }))
+        .sort((x, y) => Number(x.isPrivate) - Number(y.isPrivate) || y.quota - x.quota);
+      return { buckets, bucketOf: (id) => buckets.find((b) => b.parts.some((p) => p.type.id === id)) };
     },
   });
 }
@@ -251,6 +378,27 @@ export function useEmployee(id: string | null | undefined) {
     queryKey: ['employee', id],
     enabled: Boolean(id),
     queryFn: () => unwrap<Employee>(supabase.from('employees').select('*').eq('id', id!).single()),
+  });
+}
+
+export function useReports(managerId: string) {
+  return useQuery({
+    queryKey: ['reports', managerId],
+    queryFn: () =>
+      unwrap<Employee[]>(supabase.from('employees').select('*').eq('manager_id', managerId).eq('is_active', true).order('full_name')),
+  });
+}
+
+// Colleagues whose birthday (MM-DD) is today in Pune.
+export function useBirthdaysToday() {
+  const md = todayIst().slice(5);
+  return useQuery({
+    queryKey: ['birthdays', md],
+    queryFn: () =>
+      unwrap<Pick<Employee, 'id' | 'full_name' | 'department'>[]>(
+        supabase.from('employees').select('id, full_name, department').eq('birthday', md).eq('is_active', true),
+      ),
+    staleTime: 60 * 60000,
   });
 }
 
@@ -367,6 +515,16 @@ export function useNotifications() {
         supabase.from('notifications').select('*').eq('employee_id', me.id).order('created_at', { ascending: false }).limit(50),
       ),
     refetchInterval: 60000,
+  });
+}
+
+export function useMarkAllRead() {
+  const me = useMe();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () =>
+      unwrap(supabase.from('notifications').update({ read_at: new Date().toISOString() }).eq('employee_id', me.id).is('read_at', null)),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['notifications'] }),
   });
 }
 

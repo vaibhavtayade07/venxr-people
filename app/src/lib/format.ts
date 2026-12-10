@@ -47,16 +47,29 @@ export function rangeLabel(start: string, end: string): string {
 }
 
 // Weekdays between two YYYY-MM-DD dates, inclusive (preview only; the server computes the real value).
-export function weekdays(start: string, end: string): number {
+// Mon–Fri in the range, minus any `skip` days (company holidays); mirrors working_days() in 0007.
+export function weekdays(start: string, end: string, skip: string[] = []): number {
   let n = 0;
   const d = new Date(`${start}T00:00:00Z`);
   const last = new Date(`${end}T00:00:00Z`);
   while (d <= last) {
     const dow = d.getUTCDay();
-    if (dow !== 0 && dow !== 6) n++;
+    if (dow !== 0 && dow !== 6 && !skip.includes(d.toISOString().slice(0, 10))) n++;
     d.setUTCDate(d.getUTCDate() + 1);
   }
   return n;
+}
+
+// Calendar maths on YYYY-MM-DD strings (UTC, no time zone drift).
+export function addDays(ymd: string, n: number): string {
+  const d = new Date(`${ymd}T00:00:00Z`);
+  d.setUTCDate(d.getUTCDate() + n);
+  return d.toISOString().slice(0, 10);
+}
+
+// 1 = Monday … 7 = Sunday
+export function isoDow(ymd: string): number {
+  return new Date(`${ymd}T00:00:00Z`).getUTCDay() || 7;
 }
 
 export function initials(name: string): string {

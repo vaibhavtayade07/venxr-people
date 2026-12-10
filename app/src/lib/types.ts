@@ -8,14 +8,34 @@ export type Employee = {
   id: string; email: string; full_name: string; photo_url: string | null;
   designation: string | null; department: string | null; manager_id: string | null;
   role: Role; joined_on: string | null; is_active: boolean;
+  birthday: string | null; // 'MM-DD' (0006), optional
 };
 
 export type Attendance = {
   id: string; employee_id: string; work_date: string; mode: 'office' | 'wfh'; office_id: string | null;
   check_in_at: string; check_out_at: string | null; auto_closed: boolean;
+  late_minutes: number; regularised: boolean; // 0006
 };
 
-export type LeaveType = { id: string; name: string; yearly_quota: number };
+// 0006: fix for an auto-closed (missed) check-out
+export type Regularisation = {
+  id: string; attendance_id: string; employee_id: string; check_out_at: string; reason: string;
+  status: ReqStatus; decision_note: string | null; created_at: string;
+  employee?: Pick<Employee, 'full_name'>;
+  attendance?: Pick<Attendance, 'work_date' | 'check_in_at'>;
+};
+
+// 0006 team_attention()
+export type AttentionKind = 'missed_check_in' | 'missed_check_out' | 'late';
+export type AttentionRow = {
+  employee_id: string; full_name: string; kind: AttentionKind; work_date: string;
+  check_in_at: string | null; late_minutes: number | null;
+};
+
+export type Holiday = { day: string; name: string };
+
+// 0007: pooled types share leave_pools.yearly_quota; private types store no reason.
+export type LeaveType = { id: string; name: string; yearly_quota: number; pool: string | null; is_private: boolean };
 export type LeaveBalance = { employee_id: string; leave_type_id: string; year: number; used: number };
 
 export type Request = {

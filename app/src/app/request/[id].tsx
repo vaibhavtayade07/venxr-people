@@ -105,11 +105,11 @@ export default function RequestDetail() {
 
 function RequesterBalance({ employeeId, leaveTypeId }: { employeeId: string; leaveTypeId: string }) {
   const b = useBalances(employeeId);
-  const row = b.data?.find((x) => x.type.id === leaveTypeId);
+  const row = b.data?.bucketOf(leaveTypeId);
   if (!row) return null;
   return (
     <Card>
-      <H2>Their {row.type.name} balance</H2>
+      <H2>Their {row.name} balance</H2>
       <Body>{row.available} available of {row.quota} (used {row.used}, pending {row.pending})</Body>
     </Card>
   );

@@ -37,10 +37,10 @@ export default function Requests() {
       <Section title="Leave left this year" />
       {balances.isLoading ? <Loading /> : balances.error ? <ErrorText>{errorMessage(balances.error)}</ErrorText> : (
         <View style={st.tiles}>
-          {balances.data!.map((b) => (
-            <Tile key={b.type.id} tint="leave" n={fmt(b.available)} label={b.type.name}
-              sub={`of ${fmt(b.quota)}${b.pending ? ` · ${fmt(b.pending)} pending` : ''}`}
-              a11y={`${b.type.name}: ${fmt(b.available)} available of ${fmt(b.quota)}. Used ${fmt(b.used)}, pending ${fmt(b.pending)}`} />
+          {balances.data!.buckets.map((b) => (
+            <Tile key={b.key} tint={b.isPrivate ? 'rose' : 'leave'} n={fmt(b.available)} label={b.name}
+              sub={`of ${fmt(b.quota)}${b.pending ? ` · ${fmt(b.pending)} pending` : ''}${b.isPrivate ? ' · private' : ''}`}
+              a11y={`${b.name}: ${fmt(b.available)} available of ${fmt(b.quota)}. Used ${fmt(b.used)}, pending ${fmt(b.pending)}`} />
           ))}
         </View>
       )}
