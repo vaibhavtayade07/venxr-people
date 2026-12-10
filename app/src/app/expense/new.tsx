@@ -63,6 +63,9 @@ export default function NewExpense() {
   }
 
   if (cats.isLoading) return <Screen><Loading /></Screen>;
+  if (cats.error || !cats.data?.length) {
+    return <Screen><ErrorText>{cats.error ? `Could not load expense categories: ${errorMessage(cats.error)}` : 'No expense categories set up yet. Ask HR.'}</ErrorText></Screen>;
+  }
 
   return (
     <Screen>

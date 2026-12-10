@@ -46,7 +46,7 @@ export default function Approve() {
       {filter === 'exp' && expRows.length > 0 && (
         <Body muted style={{ marginTop: 12 }}>{inr(owed)} waiting on you. Once you approve, Finance pays it out.</Body>
       )}
-      {reqs.isLoading || fixes.isLoading ? <Loading /> : reqs.error ? <ErrorText>{errorMessage(reqs.error)}</ErrorText> : (
+      {reqs.isLoading || fixes.isLoading ? <Loading /> : reqs.error || claims.error ? <ErrorText>{errorMessage(reqs.error ?? claims.error)}</ErrorText> : (
         <>
           {shown.map((r) => <RequestCard key={r.id} r={r} />)}
           {(filter === 'all' || filter === 'exp') && expRows.map((e) => <ExpenseCard key={e.id} e={e} />)}
