@@ -2,19 +2,17 @@ import { router } from 'expo-router';
 import { Download } from 'lucide-react-native';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
-import { RequestRow } from '../../components/RequestRow';
 import { Empty, ErrorText, Hero, HeroButton, Loading, Screen, Section, StatusChip, s as ui } from '../../components/ui';
 import { dateLabel, initials, longDateLabel, rangeLabel, timeIst, todayIst } from '../../lib/format';
-import { usePendingApprovals, useTeamAttendance, useTeamUpcoming } from '../../lib/queries';
+import { useTeamAttendance, useTeamUpcoming } from '../../lib/queries';
 import { errorMessage } from '../../lib/supabase';
 import { colors, fonts, radius, tints } from '../../theme';
 
 export default function Team() {
-  const approvals = usePendingApprovals();
   const today = useTeamAttendance(todayIst());
   const upcoming = useTeamUpcoming();
 
-  const refresh = () => { approvals.refetch(); today.refetch(); upcoming.refetch(); };
+  const refresh = () => { today.refetch(); upcoming.refetch(); };
   const upcomingDecided = (upcoming.data ?? []).filter((r) => r.status === 'approved');
   const people = today.data ?? [];
   const count = (s: string[], mode?: 'office' | 'wfh') =>
@@ -32,7 +30,7 @@ export default function Team() {
         <Hero title="Team today" eyebrow={`${people.length} ${people.length === 1 ? 'person' : 'people'} · ${longDateLabel(todayIst())}`}
           right={<HeroButton icon={Download} label="Attendance by day and CSV" onPress={() => router.push('/team/attendance')} />} />
       }
-      refreshing={approvals.isRefetching || today.isRefetching}
+      refreshing={today.isRefetching}
       onRefresh={refresh}
     >
       <View style={st.stats}>
@@ -42,13 +40,6 @@ export default function Team() {
             <Text style={[st.statL, { color: tints[x.tint].fg }]}>{x.label}</Text>
           </View>
         ))}
-      </View>
-
-      <Section title={`Approvals${approvals.data?.length ? ` · ${approvals.data.length}` : ''}`} />
-      <View style={[ui.card, { paddingVertical: 4 }]}>
-        {approvals.isLoading ? <Loading /> : approvals.error ? <ErrorText>{errorMessage(approvals.error)}</ErrorText> :
-          !approvals.data?.length ? <Empty text="Nothing waiting for you." /> :
-          approvals.data.map((r, i) => <RequestRow key={r.id} r={r} who={r.employee?.full_name} last={i === approvals.data!.length - 1} />)}
       </View>
 
       <Section title="Everyone" action="By day & CSV" onAction={() => router.push('/team/attendance')} />

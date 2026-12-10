@@ -14,7 +14,7 @@ async function unwrap<T>(p: PromiseLike<{ data: T | null; error: unknown }>): Pr
   return data as T;
 }
 
-const REQUEST_SELECT = '*, employee:employees!requests_employee_id_fkey(full_name, department), leave_type:leave_types(name)';
+const REQUEST_SELECT = '*, employee:employees!requests_employee_id_fkey(full_name, department), leave_type:leave_types(name, pool, is_private)';
 
 // ---------- attendance ----------
 
@@ -153,10 +153,11 @@ export function useNudge() {
 }
 
 // A report's regular (not menstrual) WFH days this month, for the approval card.
-export function useWfhUsedFor(employeeId: string) {
+export function useWfhUsedFor(employeeId: string, month?: string) {
   return useQuery({
-    queryKey: ['requests', 'wfh-used-for', employeeId],
-    queryFn: async () => Number(await unwrap<number>(supabase.rpc('wfh_used_for', { p_employee_id: employeeId }))),
+    queryKey: ['requests', 'wfh-used-for', employeeId, month],
+    queryFn: async () =>
+      Number(await unwrap<number>(supabase.rpc('wfh_used_for', { p_employee_id: employeeId, p_month: month ?? null }))),
   });
 }
 

@@ -184,7 +184,7 @@ export default function Home() {
       <View style={st.actions}>
         <Action icon={CalendarDays} tint="leave" label="Leave" onPress={() => router.push({ pathname: '/request/new', params: { kind: 'leave' } })} />
         <Action icon={Laptop} tint="info" label="WFH" onPress={() => router.push({ pathname: '/request/new', params: { kind: 'wfh' } })} />
-        <Action icon={Award} tint="rose" label="Badge" onPress={() => router.push('/badge/give')} />
+        <Action icon={Award} tint="rose" label="Badges" onPress={() => router.push('/badges')} />
         <Action icon={ListChecks} tint="success" label="Requests" onPress={() => router.push('/requests')} />
       </View>
 

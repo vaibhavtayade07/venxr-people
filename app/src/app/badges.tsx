@@ -1,16 +1,15 @@
 import { router } from 'expo-router';
-import { Plus } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
-import { BadgeIcon } from '../../components/BadgeIcon';
-import { Body, Button, Card, Empty, ErrorText, H2, HeroButton, Loading, Screen } from '../../components/ui';
-import { useMe } from '../../lib/auth';
-import { dateLabel, toYmd } from '../../lib/format';
-import { useBadgeFeed, useDecideNomination, useNominationsToDecide } from '../../lib/queries';
-import { errorMessage } from '../../lib/supabase';
-import type { BadgeAward } from '../../lib/types';
-import { colors, fonts, radius, space, tints } from '../../theme';
+import { BadgeIcon } from '../components/BadgeIcon';
+import { Body, Button, Card, Empty, ErrorText, H2, Loading, Screen } from '../components/ui';
+import { useMe } from '../lib/auth';
+import { dateLabel, toYmd } from '../lib/format';
+import { useBadgeFeed, useDecideNomination, useNominationsToDecide } from '../lib/queries';
+import { errorMessage } from '../lib/supabase';
+import type { BadgeAward } from '../lib/types';
+import { colors, fonts, radius, space, tints } from '../theme';
 
 export default function Badges() {
   const me = useMe();
@@ -26,13 +25,11 @@ export default function Badges() {
   }
 
   return (
-    <Screen
-      title="Badges"
-      refreshing={feed.isRefetching}
-      onRefresh={() => { feed.refetch(); toDecide.refetch(); }}
-      right={<HeroButton icon={Plus} label="Give a badge" onPress={() => router.push('/badge/give')} />}
-    >
-      {isHr && <View style={{ marginBottom: space.sm }}><Button label="Manage badges" variant="secondary" onPress={() => router.push('/badge/manage')} /></View>}
+    <Screen refreshing={feed.isRefetching} onRefresh={() => { feed.refetch(); toDecide.refetch(); }}>
+      <View style={{ gap: space.xs, marginBottom: space.sm }}>
+        <Button label="Give a badge" onPress={() => router.push('/badge/give')} />
+        {isHr && <Button label="Manage badges" variant="secondary" onPress={() => router.push('/badge/manage')} />}
+      </View>
 
       {!!toDecide.data?.length && (
         <Card>

@@ -44,7 +44,7 @@ export type Request = {
   status: ReqStatus; approver_id: string | null; decided_by: string | null; decided_at: string | null;
   decision_note: string | null; created_at: string;
   employee?: Pick<Employee, 'full_name' | 'department'>;
-  leave_type?: Pick<LeaveType, 'name'> | null;
+  leave_type?: Pick<LeaveType, 'name'> & Partial<Pick<LeaveType, 'pool' | 'is_private'>> | null;
 };
 
 // M4 badges (0005_badges.sql)
