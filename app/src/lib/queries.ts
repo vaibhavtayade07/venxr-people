@@ -5,8 +5,8 @@ import { useMe } from './auth';
 import { todayIst } from './format';
 import { supabase } from './supabase';
 import type {
-  AttentionKind, AttentionRow, Attendance, Badge, BadgeAward, BadgeIconName, DayPart, Employee, Expense, ExpenseCategory, Holiday,
-  LeaveBalance, LeaveType,
+  Appraisal, AppraisalCycle, AttentionKind, AttentionRow, Attendance, Badge, BadgeAward, BadgeIconName, DayPart, Employee, Expense, ExpenseCategory, Holiday,
+  Goal, GoalUpdate, LeaveBalance, LeaveType,
   Notification, Regularisation, ReqKind, Request, TeamRow, WfhBalance,
 } from './types';
 
@@ -642,3 +642,81 @@ export const usePayClaims = () => useExpenseMutation((ids: string[]) => supabase
 export const useSendBackClaim = () =>
   useExpenseMutation((v: { id: string; note: string }) => supabase.rpc('send_back_claim', { p_id: v.id, p_note: v.note }));
 export const useWithdrawClaim = () => useExpenseMutation((id: string) => supabase.rpc('withdraw_claim', { p_id: id }));
+
+// ---------- M8 appraisals + M9 goals (0010) ----------
+
+const APPRAISAL_SELECT = '*, cycle:appraisal_cycles(*), employee:employees!appraisals_employee_id_fkey(full_name, manager_id), reviewer:employees!appraisals_reviewed_by_fkey(full_name)';
+
+// RLS: own, the manager line's reports, everyone for HR.
+export function useAppraisals() {
+  return useQuery({
+    queryKey: ['appraisals', 'list'],
+    queryFn: () => unwrap<Appraisal[]>(supabase.from('appraisals').select(APPRAISAL_SELECT).order('id')),
+  });
+}
+
+export function useAppraisal(id: string) {
+  return useQuery({
+    queryKey: ['appraisals', 'one', id],
+    queryFn: () => unwrap<Appraisal>(supabase.from('appraisals').select(APPRAISAL_SELECT).eq('id', id).single()),
+  });
+}
+
+export function useCycles() {
+  return useQuery({
+    queryKey: ['appraisals', 'cycles'],
+    queryFn: () => unwrap<AppraisalCycle[]>(supabase.from('appraisal_cycles').select('*').order('created_at', { ascending: false })),
+  });
+}
+
+function useRpcMutation<V, R = unknown>(fn: (v: V) => PromiseLike<{ data: unknown; error: unknown }>, keys: string[]) {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: V) => unwrap<R>(fn(v) as PromiseLike<{ data: R | null; error: unknown }>),
+    onSuccess: () => keys.forEach((k) => qc.invalidateQueries({ queryKey: [k] })),
+  });
+}
+
+export const useCreateCycle = () =>
+  useRpcMutation((v: { name: string; start: string; end: string; scale: number; participants: string[] | null }) =>
+    supabase.rpc('create_cycle', { p_name: v.name, p_start: v.start, p_end: v.end, p_scale: v.scale, p_participants: v.participants }), ['appraisals']);
+export const useCloseCycle = () => useRpcMutation((id: string) => supabase.rpc('close_cycle', { p_id: id }), ['appraisals']);
+export const useSubmitSelfReview = () =>
+  useRpcMutation((v: { id: string; text: string }) => supabase.rpc('submit_self_review', { p_id: v.id, p_text: v.text }), ['appraisals']);
+export const useSubmitManagerReview = () =>
+  useRpcMutation((v: { id: string; text: string; rating: number }) =>
+    supabase.rpc('submit_manager_review', { p_id: v.id, p_text: v.text, p_rating: v.rating }), ['appraisals']);
+
+export function useGoals(employeeId: string) {
+  return useQuery({
+    queryKey: ['goals', employeeId],
+    enabled: Boolean(employeeId),
+    queryFn: () =>
+      unwrap<Goal[]>(supabase.from('goals').select('*').eq('employee_id', employeeId).neq('status', 'dropped').order('created_at')),
+  });
+}
+
+export function useGoalUpdates(goalId: string) {
+  return useQuery({
+    queryKey: ['goals', 'updates', goalId],
+    queryFn: () => unwrap<GoalUpdate[]>(supabase.from('goal_updates').select('*').eq('goal_id', goalId).order('created_at', { ascending: false }).limit(5)),
+  });
+}
+
+export const useProposeGoal = () =>
+  useRpcMutation((v: { employeeId: string; title: string; weight: number; description: string }) =>
+    supabase.rpc('propose_goal', { p_employee: v.employeeId, p_title: v.title, p_weight: v.weight, p_description: v.description }), ['goals']);
+export const useAgreeGoal = () => useRpcMutation((id: string) => supabase.rpc('agree_goal', { p_id: id }), ['goals']);
+export const useDropGoal = () => useRpcMutation((id: string) => supabase.rpc('drop_goal', { p_id: id }), ['goals']);
+export const useGoalProgress = () =>
+  useRpcMutation((v: { id: string; pct: number; note: string }) =>
+    supabase.rpc('update_goal_progress', { p_id: v.id, p_pct: v.pct, p_note: v.note }), ['goals']);
+
+// Everyone active, for picking cycle participants (HR).
+export function useActiveEmployees() {
+  return useQuery({
+    queryKey: ['employees', 'active'],
+    queryFn: () => unwrap<Pick<Employee, 'id' | 'full_name' | 'department'>[]>(
+      supabase.from('employees').select('id, full_name, department').eq('is_active', true).order('full_name')),
+  });
+}

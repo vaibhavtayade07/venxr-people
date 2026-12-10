@@ -86,3 +86,23 @@ export type Expense = {
   approver?: Pick<Employee, 'full_name'> | null;
   decider?: Pick<Employee, 'full_name'> | null;
 };
+
+// M8 appraisals + M9 goals (0010_appraisals_goals.sql)
+export type AppraisalCycle = {
+  id: string; name: string; period_start: string; period_end: string; scale_max: number;
+  status: 'open' | 'closed'; created_at: string; closed_at: string | null;
+};
+export type AppraisalStatus = 'self_review' | 'manager_review' | 'reviewed' | 'closed';
+export type Appraisal = {
+  id: string; cycle_id: string; employee_id: string; self_review: string | null; manager_review: string | null;
+  rating: number | null; reviewed_by: string | null; status: AppraisalStatus; self_at: string | null; reviewed_at: string | null;
+  cycle?: AppraisalCycle;
+  employee?: Pick<Employee, 'full_name' | 'manager_id'>;
+  reviewer?: Pick<Employee, 'full_name'> | null;
+};
+export type Goal = {
+  id: string; employee_id: string; title: string; description: string | null; weight: number;
+  status: 'proposed' | 'agreed' | 'dropped'; progress_pct: number; created_by: string;
+  agreed_by: string | null; agreed_at: string | null; created_at: string;
+};
+export type GoalUpdate = { id: string; goal_id: string; progress_pct: number; note: string | null; created_at: string };

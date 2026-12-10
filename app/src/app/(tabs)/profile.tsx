@@ -24,6 +24,9 @@ export default function MyProfile() {
             <Body>Finance desk</Body><Body muted>Team claims</Body>
           </Row>
         )}
+        <Row onPress={() => router.push('/appraisals')}>
+          <Body>Goals & appraisals</Body><Body muted>Performance</Body>
+        </Row>
         <Row onPress={() => router.push('/holidays')} style={{ borderBottomWidth: 0 }}>
           <Body>Company holidays</Body><Body muted>View</Body>
         </Row>

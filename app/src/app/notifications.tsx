@@ -17,7 +17,7 @@ const isAttendance = (n: Notification) => /check/i.test(n.title);
 const isRequest = (n: Notification) => n.link?.startsWith('/request') || n.link?.startsWith('/expense') || /request|expense/i.test(n.title);
 const needsAction = (n: Notification) =>
   !n.read_at && (n.link === '/approve' || n.title === 'New request' || n.title === 'Badge nomination' || n.title === 'Expense sent back'
-    || n.title.startsWith('Please'));
+    || n.title.startsWith('Please') || n.title.startsWith('Appraisal') || n.title === 'Goal to agree');
 
 function ago(iso: string): string {
   const mins = Math.floor((Date.now() - new Date(iso).getTime()) / 60000);
