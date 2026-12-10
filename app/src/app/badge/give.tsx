@@ -90,5 +90,5 @@ export default function GiveBadge() {
 const st = StyleSheet.create({
   option: { paddingVertical: 10, paddingHorizontal: space.xs, borderRadius: 12, marginBottom: 4, flexDirection: 'row', justifyContent: 'space-between', gap: space.xs },
   badge: { flexDirection: 'row', alignItems: 'center', gap: space.sm, padding: space.xs, borderRadius: 12, marginBottom: 4 },
-  on: { backgroundColor: colors.periwinkle },
+  on: { backgroundColor: colors.lavender },
 });

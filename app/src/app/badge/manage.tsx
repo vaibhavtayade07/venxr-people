@@ -69,6 +69,6 @@ export default function ManageBadges() {
 const st = StyleSheet.create({
   icons: { flexDirection: 'row', flexWrap: 'wrap', gap: space.xs, marginBottom: space.sm },
   icon: { padding: 4, borderRadius: 28 },
-  on: { backgroundColor: colors.periwinkle },
+  on: { backgroundColor: colors.lavender },
   row: { flexDirection: 'row', alignItems: 'center', gap: space.sm, paddingVertical: 10, borderBottomWidth: 1, borderBottomColor: colors.lavender },
 });

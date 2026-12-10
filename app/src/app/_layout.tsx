@@ -1,5 +1,5 @@
-import { PlusJakartaSans_500Medium, PlusJakartaSans_700Bold } from '@expo-google-fonts/plus-jakarta-sans';
-import { Poppins_400Regular, Poppins_700Bold } from '@expo-google-fonts/poppins';
+import { PlusJakartaSans_700Bold, PlusJakartaSans_800ExtraBold } from '@expo-google-fonts/plus-jakarta-sans';
+import { Poppins_400Regular, Poppins_500Medium, Poppins_600SemiBold } from '@expo-google-fonts/poppins';
 import { QueryClient, QueryClientProvider, focusManager } from '@tanstack/react-query';
 import { useFonts } from 'expo-font';
 import { Stack } from 'expo-router';
@@ -35,9 +35,10 @@ function Gate() {
       screenOptions={{
         headerShown: false,
         contentStyle: { backgroundColor: colors.bg },
-        headerTintColor: colors.navy,
-        headerTitleStyle: { fontFamily: fonts.subheading },
-        headerStyle: { backgroundColor: colors.bg },
+        // Navy top bar with white title, as in the design's inner screens.
+        headerTintColor: colors.white,
+        headerTitleStyle: { fontFamily: fonts.display, fontSize: 20 },
+        headerStyle: { backgroundColor: colors.navy },
         headerShadowVisible: false,
       }}
     >
@@ -49,8 +50,7 @@ function Gate() {
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="consent" options={{ presentation: 'modal', headerShown: true, title: 'Location consent' }} />
         <Stack.Screen name="notifications" options={{ headerShown: true, title: 'Notifications' }} />
-        <Stack.Screen name="request/new" options={{ headerShown: true, title: 'New request' }} />
-        <Stack.Screen name="request/[id]" options={{ headerShown: true, title: 'Request' }} />
+        <Stack.Screen name="request/new" options={{ headerShown: true, title: 'New request' }} />        <Stack.Screen name="request/[id]" options={{ headerShown: true, title: 'Request' }} />
         <Stack.Screen name="team/attendance" options={{ headerShown: true, title: 'Team attendance' }} />
         <Stack.Screen name="profile/[id]" options={{ headerShown: true, title: 'Profile' }} />
         <Stack.Screen name="badge/give" options={{ headerShown: true, title: 'Recognise a colleague' }} />
@@ -62,10 +62,11 @@ function Gate() {
 
 export default function RootLayout() {
   const [fontsLoaded, fontError] = useFonts({
-    PlusJakartaSans_500Medium,
     PlusJakartaSans_700Bold,
+    PlusJakartaSans_800ExtraBold,
     Poppins_400Regular,
-    Poppins_700Bold,
+    Poppins_500Medium,
+    Poppins_600SemiBold,
   });
 
   // Fall back to system fonts if loading fails rather than blocking the app.
@@ -74,7 +75,8 @@ export default function RootLayout() {
   return (
     <QueryClientProvider client={queryClient}>
       <AuthProvider>
-        <StatusBar style="dark" />
+        {/* Every screen starts with a navy band, so light status-bar text. */}
+        <StatusBar style="light" />
         <Gate />
       </AuthProvider>
     </QueryClientProvider>

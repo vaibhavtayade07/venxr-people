@@ -1,38 +1,77 @@
+import type { LucideIcon } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import {
   ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
   type StyleProp, type TextInputProps, type ViewStyle,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 
 import type { ReqStatus } from '../lib/types';
-import { colors, fonts, radius, space } from '../theme';
+import { colors, fonts, radius, shadow, space, tints } from '../theme';
 
-export function Screen({ children, title, right, refreshing, onRefresh, scroll = true }: {
+type Tint = keyof typeof tints;
+
+// The Venxr asterisk mark, used as a faint decoration on navy bands.
+export function Mark({ size, color = colors.sky, opacity = 0.14, style }: {
+  size: number; color?: string; opacity?: number; style?: StyleProp<ViewStyle>;
+}) {
+  return (
+    <View pointerEvents="none" style={style}>
+      <Svg width={size} height={size} viewBox="0 0 100 100" fill="none">
+        <Path d="M50 12v76M17 31l66 38M17 69l66-38" stroke={color} strokeOpacity={opacity} strokeWidth={13} strokeLinecap="round" />
+      </Svg>
+    </View>
+  );
+}
+
+// Navy band at the top of tab screens. `overlap` leaves room for the first card to sit over its bottom edge.
+// `underHeader`: the screen already has the native navy header, so skip the status-bar inset.
+export function Hero({ title, eyebrow, right, overlap, underHeader, children }: {
+  title?: string; eyebrow?: string; right?: ReactNode; overlap?: boolean; underHeader?: boolean; children?: ReactNode;
+}) {
+  const insets = useSafeAreaInsets();
+  return (
+    <View style={[s.hero, { paddingTop: underHeader ? space.xs : insets.top + space.sm, paddingBottom: overlap ? 96 : space.md }]}>
+      <Mark size={220} style={{ position: 'absolute', right: -50, top: insets.top }} />
+      {(title || right) && (
+        <View style={s.heroRow}>
+          <View style={{ flex: 1 }}>
+            {eyebrow ? <Text style={s.eyebrow}>{eyebrow}</Text> : null}
+            {title ? <Text style={s.h1} accessibilityRole="header">{title}</Text> : null}
+          </View>
+          {right}
+        </View>
+      )}
+      {children}
+    </View>
+  );
+}
+
+export function Screen({ children, title, right, refreshing, onRefresh, scroll = true, hero }: {
   children: ReactNode; title?: string; right?: ReactNode;
   refreshing?: boolean; onRefresh?: () => void; scroll?: boolean;
+  /** Custom top band; replaces the default title band. */
+  hero?: ReactNode;
 }) {
-  const header = title ? (
-    <View style={s.header}>
-      <Text style={s.h1} accessibilityRole="header">{title}</Text>
-      {right}
-    </View>
-  ) : null;
+  // Stack screens (no title) get the native navy header instead of a band.
+  const top = hero ?? (title ? <Hero title={title} right={right} /> : null);
+  const body = <View style={s.content}>{children}</View>;
   return (
-    <SafeAreaView style={s.screen} edges={['top']}>
+    <View style={s.screen}>
       {scroll ? (
         <ScrollView
-          contentContainerStyle={s.content}
+          contentContainerStyle={{ paddingBottom: space.xxl }}
           keyboardShouldPersistTaps="handled"
           refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.navy} /> : undefined}
         >
-          {header}
-          {children}
+          {top}
+          {body}
         </ScrollView>
       ) : (
-        <View style={[s.content, { flex: 1 }]}>{header}{children}</View>
+        <View style={{ flex: 1 }}>{top}{body}</View>
       )}
-    </SafeAreaView>
+    </View>
   );
 }
 
@@ -42,6 +81,18 @@ export function Card({ children, style }: { children: ReactNode; style?: StylePr
 
 export function H2({ children }: { children: ReactNode }) {
   return <Text style={s.h2} accessibilityRole="header">{children}</Text>;
+}
+
+// Section title outside cards, with an optional text link on the right ("View all").
+export function Section({ title, action, onAction }: { title: string; action?: string; onAction?: () => void }) {
+  return (
+    <View style={s.section}>
+      <Text style={[s.h2, { marginBottom: 0 }]} accessibilityRole="header">{title}</Text>
+      {action && onAction ? (
+        <Pressable onPress={onAction} accessibilityRole="link" hitSlop={8}><Text style={s.link}>{action}</Text></Pressable>
+      ) : null}
+    </View>
+  );
 }
 
 export function Body({ children, muted, style }: { children: ReactNode; muted?: boolean; style?: StyleProp<any> }) {
@@ -54,6 +105,7 @@ export function Button({ label, onPress, variant = 'primary', loading, disabled,
 }) {
   const primary = variant === 'primary';
   const off = disabled || loading;
+  const fg = primary ? colors.white : color ?? colors.navy;
   return (
     <Pressable
       onPress={onPress}
@@ -62,37 +114,60 @@ export function Button({ label, onPress, variant = 'primary', loading, disabled,
       accessibilityState={{ disabled: !!off, busy: !!loading }}
       style={({ pressed }) => [
         s.btn, big && s.btnBig,
-        primary ? { backgroundColor: colors.navy } : { backgroundColor: colors.white, borderColor: color ?? colors.navy, borderWidth: 1.5 },
+        primary ? { backgroundColor: color ?? colors.navy } : { backgroundColor: colors.white, borderColor: color ?? colors.navy, borderWidth: 1.5 },
         (pressed || off) && { opacity: 0.6 },
       ]}
     >
-      {loading ? (
-        <ActivityIndicator color={primary ? colors.white : colors.navy} />
-      ) : (
-        <Text style={[s.btnText, big && s.btnTextBig, { color: primary ? colors.white : colors.navy }]}>{label}</Text>
-      )}
+      {loading ? <ActivityIndicator color={fg} /> : <Text style={[s.btnText, big && s.btnTextBig, { color: fg }]}>{label}</Text>}
     </Pressable>
   );
 }
 
-const STATUS: Record<ReqStatus | 'in_office' | 'wfh' | 'on_leave' | 'absent' | 'checked_out', { label: string; tint: string }> = {
-  pending: { label: 'Pending', tint: colors.amber },
-  approved: { label: 'Approved', tint: colors.emerald },
-  rejected: { label: 'Rejected', tint: colors.coral },
-  cancelled: { label: 'Cancelled', tint: colors.grey },
-  in_office: { label: 'In office', tint: colors.emerald },
-  wfh: { label: 'WFH', tint: colors.sky },
-  on_leave: { label: 'On leave', tint: colors.lilac },
-  absent: { label: 'Not checked in', tint: colors.grey },
-  checked_out: { label: 'Checked out', tint: colors.periwinkle },
+const STATUS: Record<ReqStatus | 'in_office' | 'wfh' | 'on_leave' | 'absent' | 'checked_out', { label: string; tint: Tint }> = {
+  pending: { label: 'Pending', tint: 'warning' },
+  approved: { label: 'Approved', tint: 'success' },
+  rejected: { label: 'Rejected', tint: 'danger' },
+  cancelled: { label: 'Cancelled', tint: 'neutral' },
+  in_office: { label: 'In office', tint: 'success' },
+  wfh: { label: 'WFH', tint: 'info' },
+  on_leave: { label: 'On leave', tint: 'leave' },
+  absent: { label: 'Not in yet', tint: 'neutral' },
+  checked_out: { label: 'Checked out', tint: 'neutral' },
 };
 
-// Navy text on a tinted background: never white on amber/emerald (contrast, PRD §13).
-export function StatusChip({ status }: { status: keyof typeof STATUS }) {
-  const { label, tint } = STATUS[status];
+// Soft tinted pill with dark text of the same hue (never white on pastel).
+export function Chip({ label, tint, dot }: { label: string; tint: Tint; dot?: string }) {
+  const t = tints[tint];
   return (
-    <View style={[s.chip, { backgroundColor: tint + '40', borderColor: tint }]}>
-      <Text style={s.chipText}>{label}</Text>
+    <View style={[s.chip, { backgroundColor: t.bg }]}>
+      {dot ? <View style={[s.dot, { backgroundColor: dot }]} /> : null}
+      <Text style={[s.chipText, { color: t.fg }]}>{label}</Text>
+    </View>
+  );
+}
+
+export function StatusChip({ status, label }: { status: keyof typeof STATUS; label?: string }) {
+  const { label: l, tint } = STATUS[status];
+  return <Chip label={label ?? l} tint={tint} />;
+}
+
+// Round outlined button for the navy band (bell, +). `count` shows a coral badge.
+export function HeroButton({ icon: Icon, label, onPress, count }: { icon: LucideIcon; label: string; onPress: () => void; count?: number }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} hitSlop={8}
+      style={({ pressed }) => [s.heroBtn, pressed && { opacity: 0.6 }]}>
+      <Icon color={colors.white} size={22} strokeWidth={2} />
+      {count ? <View style={s.count}><Text style={s.countText}>{count > 9 ? '9+' : count}</Text></View> : null}
+    </Pressable>
+  );
+}
+
+// Rounded square with a tinted background, holding an outlined icon.
+export function IconTile({ icon: Icon, tint, size = 40 }: { icon: LucideIcon; tint: Tint; size?: number }) {
+  const t = tints[tint];
+  return (
+    <View style={{ width: size, height: size, borderRadius: size * 0.3, backgroundColor: t.bg, alignItems: 'center', justifyContent: 'center' }}>
+      <Icon color={t.fg} size={size * 0.48} strokeWidth={2} />
     </View>
   );
 }
@@ -101,7 +176,7 @@ export function Field({ label, ...props }: TextInputProps & { label: string }) {
   return (
     <View style={{ marginBottom: space.sm }}>
       <Text style={s.label}>{label}</Text>
-      <TextInput placeholderTextColor={colors.placeholder} {...props} style={[s.input, props.multiline && { minHeight: 96, textAlignVertical: 'top' }]} accessibilityLabel={label} />
+      <TextInput placeholderTextColor={colors.placeholder} {...props} style={[s.input, props.multiline && { minHeight: 104, paddingTop: 14, textAlignVertical: 'top' }]} accessibilityLabel={label} />
     </View>
   );
 }
@@ -132,8 +207,8 @@ export function Segmented<T extends string>({ value, options, onChange }: {
         const on = o.value === value;
         return (
           <Pressable key={o.value} onPress={() => onChange(o.value)} accessibilityRole="radio" accessibilityState={{ selected: on }}
-            style={[s.segItem, on && { backgroundColor: colors.periwinkle }]}>
-            <Text style={[s.segText, on && { fontFamily: fonts.button }]}>{o.label}</Text>
+            style={[s.segItem, on && s.segOn]}>
+            <Text style={[s.segText, on && { fontFamily: fonts.strong }]}>{o.label}</Text>
           </Pressable>
         );
       })}
@@ -150,24 +225,33 @@ export function Row({ children, onPress, style }: { children: ReactNode; onPress
 
 export const s = StyleSheet.create({
   screen: { flex: 1, backgroundColor: colors.bg },
-  content: { padding: space.sm, paddingBottom: space.xxl },
-  header: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space.sm, marginTop: space.xs },
-  h1: { fontFamily: fonts.heading, fontSize: 26, color: colors.navy },
-  h2: { fontFamily: fonts.subheading, fontSize: 18, color: colors.navy, marginBottom: space.xs },
-  body: { fontFamily: fonts.body, fontSize: 15, color: colors.graphite, lineHeight: 22 },
+  content: { paddingHorizontal: space.sm, paddingTop: space.sm },
+  hero: { backgroundColor: colors.navy, paddingHorizontal: 20, borderBottomLeftRadius: 28, borderBottomRightRadius: 28, overflow: 'hidden' },
+  heroRow: { flexDirection: 'row', alignItems: 'center', gap: space.sm },
+  heroBtn: { width: 46, height: 46, borderRadius: 23, borderWidth: 1, borderColor: 'rgba(255,255,255,0.22)', alignItems: 'center', justifyContent: 'center' },
+  count: { position: 'absolute', top: -3, right: -3, minWidth: 20, height: 20, borderRadius: radius.pill, backgroundColor: colors.coral, borderWidth: 2, borderColor: colors.navy, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
+  countText: { fontFamily: fonts.strong, fontSize: 11, color: colors.white },
+  eyebrow: { fontFamily: fonts.body, fontSize: 14, color: colors.sky, marginBottom: 4 },
+  h1: { fontFamily: fonts.display, fontSize: 28, letterSpacing: -0.5, color: colors.white },
+  h2: { fontFamily: fonts.heading, fontSize: 18, color: colors.navy, marginBottom: space.xs },
+  section: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', marginTop: space.md, marginBottom: 12, paddingHorizontal: 4 },
+  link: { fontFamily: fonts.strong, fontSize: 13, color: colors.link },
+  body: { fontFamily: fonts.body, fontSize: 14, color: colors.graphite, lineHeight: 21 },
   muted: { color: colors.muted },
-  card: { backgroundColor: colors.white, borderRadius: radius.card, padding: space.sm, marginBottom: space.sm, borderWidth: 1, borderColor: colors.lavender },
-  btn: { borderRadius: radius.pill, paddingVertical: 14, paddingHorizontal: space.md, alignItems: 'center', justifyContent: 'center', minHeight: 48 },
-  btnBig: { paddingVertical: 20, minHeight: 64 },
+  card: { backgroundColor: colors.white, borderRadius: radius.card, padding: 18, marginBottom: 12, borderWidth: 1, borderColor: colors.line },
+  btn: { borderRadius: radius.pill, paddingHorizontal: space.md, alignItems: 'center', justifyContent: 'center', height: 52 },
+  btnBig: { height: 58 },
   btnText: { fontFamily: fonts.button, fontSize: 16 },
-  btnTextBig: { fontSize: 20 },
-  chip: { borderRadius: radius.pill, paddingVertical: 4, paddingHorizontal: 12, borderWidth: 1, alignSelf: 'flex-start' },
-  chipText: { fontFamily: fonts.button, fontSize: 12, color: colors.navy },
-  label: { fontFamily: fonts.subheading, fontSize: 14, color: colors.navy, marginBottom: 6 },
-  input: { backgroundColor: colors.white, borderRadius: 12, borderWidth: 1, borderColor: colors.periwinkle, paddingHorizontal: space.sm, paddingVertical: 12, fontFamily: fonts.body, fontSize: 16, color: colors.graphite },
+  btnTextBig: { fontSize: 18 },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 6, borderRadius: radius.pill, paddingVertical: 4, paddingHorizontal: 10, alignSelf: 'flex-start' },
+  chipText: { fontFamily: fonts.strong, fontSize: 12 },
+  dot: { width: 8, height: 8, borderRadius: 4 },
+  label: { fontFamily: fonts.subheading, fontSize: 14, color: colors.navy, marginBottom: 8 },
+  input: { backgroundColor: colors.white, borderRadius: radius.input, borderWidth: 1.5, borderColor: colors.periwinkle, paddingHorizontal: 18, minHeight: 52, justifyContent: 'center', fontFamily: fonts.body, fontSize: 16, color: colors.graphite },
   error: { fontFamily: fonts.body, fontSize: 14, color: colors.danger, marginVertical: space.xs },
   seg: { flexDirection: 'row', backgroundColor: colors.lavender, borderRadius: radius.pill, padding: 4, marginBottom: space.sm },
-  segItem: { flex: 1, borderRadius: radius.pill, paddingVertical: 10, alignItems: 'center' },
+  segItem: { flex: 1, borderRadius: radius.pill, paddingVertical: 11, alignItems: 'center' },
+  segOn: { backgroundColor: colors.white, ...shadow.card, shadowOpacity: 0.08, elevation: 2 },
   segText: { fontFamily: fonts.body, fontSize: 14, color: colors.navy },
-  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.lavender, gap: space.xs },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.divider, gap: 12 },
 });

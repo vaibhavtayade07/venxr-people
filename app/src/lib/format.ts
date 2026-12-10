@@ -30,6 +30,18 @@ export function dateLabel(ymd: string): string {
   return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-IN', { timeZone: 'UTC', day: 'numeric', month: 'short' });
 }
 
+// "Thursday, 10 December"
+export function longDateLabel(ymd: string): string {
+  const [y, m, d] = ymd.split('-').map(Number);
+  return new Date(Date.UTC(y, m - 1, d)).toLocaleDateString('en-IN', { timeZone: 'UTC', weekday: 'long', day: 'numeric', month: 'long' });
+}
+
+// Greeting by the hour in Pune.
+export function greeting(now = new Date()): string {
+  const h = Number(now.toLocaleTimeString('en-GB', { timeZone: IST, hour: '2-digit', hour12: false }).slice(0, 2));
+  return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening';
+}
+
 export function rangeLabel(start: string, end: string): string {
   return start === end ? dateLabel(start) : `${dateLabel(start)} – ${dateLabel(end)}`;
 }

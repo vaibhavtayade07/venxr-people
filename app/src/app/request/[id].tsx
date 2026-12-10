@@ -7,7 +7,7 @@ import { useMe } from '../../lib/auth';
 import { rangeLabel, todayIst } from '../../lib/format';
 import { useBalances, useCancelRequest, useDecideRequest, useMyMenstrualIds, useRequest } from '../../lib/queries';
 import { errorMessage } from '../../lib/supabase';
-import { colors, fonts, space } from '../../theme';
+import { colors, fonts, space, tints } from '../../theme';
 
 const PART = { full: 'Full day', first_half: 'First half', second_half: 'Second half' } as const;
 
@@ -85,7 +85,7 @@ export default function RequestDetail() {
           <ErrorText>{error}</ErrorText>
           <View style={{ gap: space.xs }}>
             <Button label="Approve" onPress={() => onDecide(true)} loading={decide.isPending && decide.variables?.approve} disabled={decide.isPending} />
-            <Button label="Reject" variant="secondary" color={colors.coral} onPress={() => onDecide(false)}
+            <Button label="Reject" variant="secondary" color={tints.danger.fg} onPress={() => onDecide(false)}
               loading={decide.isPending && !decide.variables?.approve} disabled={decide.isPending} />
           </View>
         </Card>
@@ -94,7 +94,7 @@ export default function RequestDetail() {
       {canCancel && (
         <>
           <ErrorText>{error}</ErrorText>
-          <Button label="Cancel request" variant="secondary" color={colors.coral} onPress={onCancel} loading={cancel.isPending} />
+          <Button label="Cancel request" variant="secondary" color={tints.danger.fg} onPress={onCancel} loading={cancel.isPending} />
         </>
       )}
       {!canDecide && !canCancel && error ? <ErrorText>{error}</ErrorText> : null}

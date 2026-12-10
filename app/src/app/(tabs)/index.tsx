@@ -1,17 +1,24 @@
 import { router } from 'expo-router';
-import { Bell } from 'lucide-react-native';
+import { Award, Bell, CalendarDays, Clock, Droplet, Laptop, ListChecks, MapPin } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import Svg, { Circle } from 'react-native-svg';
 
-import { Body, Button, Card, ErrorText, H2, Loading, Screen, StatusChip } from '../../components/ui';
+import {
+  Body, Button, Chip, Empty, ErrorText, Hero, HeroButton, IconTile, Loading, Mark, Screen, Section, s as ui,
+} from '../../components/ui';
 import { useMe } from '../../lib/auth';
-import { hmm, minutesBetween, timeIst, todayIst } from '../../lib/format';
+import { greeting, hmm, longDateLabel, minutesBetween, timeIst, todayIst } from '../../lib/format';
+import { RequestRow } from '../../components/RequestRow';
 import { getFix, LocationError, openSettings } from '../../lib/geo';
 import {
-  useCheckIn, useCheckOut, useConsent, useHasReports, useNotifications, useTeamAttendance, useTodayAttendance, useTodayWfh,
+  useCheckIn, useCheckOut, useConsent, useHasReports, useMyMenstrualIds, useMyRequests, useNotifications, useTeamAttendance,
+  useTodayAttendance, useTodayWfh, useWfhBalance,
 } from '../../lib/queries';
 import { errorMessage } from '../../lib/supabase';
-import { colors, fonts, radius, space } from '../../theme';
+import { colors, fonts, radius, shadow, space, tints } from '../../theme';
+
+const WORKDAY_MIN = 9 * 60; // ring target: 9:00 hrs
 
 // Re-render every 30 s so the counter moves (PRD M1-4). Minutes come from the server's check_in_at.
 function useTick(ms: number) {
@@ -21,6 +28,21 @@ function useTick(ms: number) {
     return () => clearInterval(t);
   }, [ms]);
   return now;
+}
+
+function Ring({ value, size, children }: { value: number; size: number; children: React.ReactNode }) {
+  const r = 50;
+  const c = 2 * Math.PI * r;
+  return (
+    <View style={{ width: size, height: size }}>
+      <Svg width={size} height={size} viewBox="0 0 120 120">
+        <Circle cx={60} cy={60} r={r} fill="none" stroke={colors.lavender} strokeWidth={12} />
+        <Circle cx={60} cy={60} r={r} fill="none" stroke={colors.navy} strokeWidth={12} strokeLinecap="round"
+          strokeDasharray={`${c * Math.min(1, Math.max(0, value))} ${c}`} transform="rotate(-90 60 60)" />
+      </Svg>
+      <View style={st.ringIn}>{children}</View>
+    </View>
+  );
 }
 
 export default function Home() {
@@ -75,22 +97,36 @@ export default function Home() {
 
   const refreshing = today.isRefetching || wfh.isRefetching;
   const onRefresh = () => { today.refetch(); wfh.refetch(); consent.refetch(); notes.refetch(); };
+  const worked = att ? minutesBetween(att.check_in_at, att.check_out_at, now) : 0;
+
+  const hero = (
+    <Hero overlap>
+      <View style={st.brandRow}>
+        <View style={st.brand}>
+          <Mark size={22} color={colors.white} opacity={1} />
+          <Text style={st.brandText}>venxr</Text>
+        </View>
+        <HeroButton icon={Bell} label={`Notifications, ${unread} unread`} count={unread} onPress={() => router.push('/notifications')} />
+      </View>
+      <Text style={[ui.eyebrow, { marginTop: 26 }]}>{longDateLabel(todayIst())}</Text>
+      <Text style={ui.h1} accessibilityRole="header">{greeting()}, {me.full_name.split(' ')[0]}</Text>
+    </Hero>
+  );
 
   return (
-    <Screen
-      title={`Hi, ${me.full_name.split(' ')[0]}`}
-      refreshing={refreshing}
-      onRefresh={onRefresh}
-      right={
-        <Pressable onPress={() => router.push('/notifications')} accessibilityRole="button"
-          accessibilityLabel={`Notifications, ${unread} unread`} hitSlop={12}>
-          <Bell color={colors.navy} size={26} strokeWidth={2} />
-          {unread > 0 && <View style={st.badge}><Text style={st.badgeText}>{unread > 9 ? '9+' : unread}</Text></View>}
-        </Pressable>
-      }
-    >
-      <Card>
-        <H2>Today</H2>
+    <Screen hero={hero} refreshing={refreshing} onRefresh={onRefresh}>
+      <View style={st.attCard}>
+        <View style={st.attHead}>
+          <Text style={st.attTitle}>Today's attendance</Text>
+          {att ? (
+            <Chip
+              label={att.check_out_at ? 'Checked out' : att.mode === 'wfh' ? 'WFH' : 'Checked in'}
+              tint={att.check_out_at ? 'neutral' : att.mode === 'wfh' ? 'info' : 'success'}
+              dot={att.check_out_at ? colors.grey : att.mode === 'wfh' ? colors.sky : colors.emerald}
+            />
+          ) : <Chip label="Not checked in" tint="neutral" />}
+        </View>
+
         {today.isLoading ? <Loading /> : today.error ? (
           <>
             <ErrorText>{errorMessage(today.error)}</ErrorText>
@@ -98,46 +134,120 @@ export default function Home() {
           </>
         ) : (
           <>
-            {wfh.data && !att && <Body>Working from home today — you can check in from anywhere.</Body>}
-            {att && (
-              <View style={st.counterRow}>
-                <Text style={st.counter} accessibilityLabel={`Worked ${hmm(minutesBetween(att.check_in_at, att.check_out_at, now))} hours`}>
-                  {hmm(minutesBetween(att.check_in_at, att.check_out_at, now))}
-                </Text>
-                <StatusChip status={att.check_out_at ? 'checked_out' : att.mode === 'wfh' ? 'wfh' : 'in_office'} />
+            <View style={st.attBody}>
+              <Ring value={worked / WORKDAY_MIN} size={112}>
+                <Text style={st.ringN} accessibilityLabel={`Worked ${hmm(worked)} hours`}>{hmm(worked)}</Text>
+                <Text style={st.ringL}>of 9:00 hrs</Text>
+              </Ring>
+              <View style={st.facts}>
+                {att ? (
+                  <>
+                    <Fact icon={Clock}>In at {timeIst(att.check_in_at)}{att.check_out_at ? ` · out ${timeIst(att.check_out_at)}` : ''}</Fact>
+                    <Fact icon={att.mode === 'wfh' ? Laptop : MapPin}>{att.mode === 'wfh' ? 'Working from home' : 'Inside the Venxr office'}</Fact>
+                    {att.auto_closed && <Fact icon={Clock} warn>Auto checked-out — missed punch</Fact>}
+                  </>
+                ) : (
+                  <Fact icon={wfh.data ? Laptop : MapPin}>
+                    {wfh.data ? 'WFH today — check in from anywhere.' : 'Check in when you reach the office.'}
+                  </Fact>
+                )}
               </View>
-            )}
-            {att && (
-              <Body muted>
-                In {timeIst(att.check_in_at)}
-                {att.check_out_at ? `  ·  Out ${timeIst(att.check_out_at)}` : ''}
-                {att.auto_closed ? '  ·  Auto checked-out — missed punch' : ''}
-              </Body>
-            )}
-            <View style={{ height: space.sm }} />
+            </View>
+
             {!att && (
               <Button big label={locating ? 'Getting location…' : 'Check in'} onPress={onCheckIn} loading={busy && !locating} disabled={busy} />
             )}
             {att && !att.check_out_at && (
               <Button big label={locating ? 'Getting location…' : 'Check out'} onPress={onCheckOut} loading={busy && !locating} disabled={busy} />
             )}
-            {att?.check_out_at && <Body>Done for today. See you tomorrow!</Body>}
+            {att?.check_out_at && <Body style={{ textAlign: 'center' }}>Done for today. See you tomorrow!</Body>}
             {error && <ErrorText>{error.text}</ErrorText>}
             {error?.settings && <Button label="Open settings" variant="secondary" onPress={openSettings} />}
+            {!att?.check_out_at && <Body muted style={st.foot}>Location is read only when you check in or out.</Body>}
           </>
         )}
-      </Card>
+      </View>
 
-      <Card>
-        <H2>Quick actions</H2>
-        <View style={{ gap: space.xs }}>
-          <Button label="Request WFH" variant="secondary" onPress={() => router.push({ pathname: '/request/new', params: { kind: 'wfh' } })} />
-          <Button label="Apply for leave" variant="secondary" onPress={() => router.push({ pathname: '/request/new', params: { kind: 'leave' } })} />
-        </View>
-      </Card>
+      <Section title="Quick actions" />
+      <View style={st.actions}>
+        <Action icon={CalendarDays} tint="leave" label="Leave" onPress={() => router.push({ pathname: '/request/new', params: { kind: 'leave' } })} />
+        <Action icon={Laptop} tint="info" label="WFH" onPress={() => router.push({ pathname: '/request/new', params: { kind: 'wfh' } })} />
+        <Action icon={Award} tint="rose" label="Badge" onPress={() => router.push('/badge/give')} />
+        <Action icon={ListChecks} tint="success" label="Requests" onPress={() => router.push('/requests')} />
+      </View>
 
+      <ThisMonth />
+      <RecentRequests />
       <TeamToday />
     </Screen>
+  );
+}
+
+function Fact({ icon: Icon, children, warn }: { icon: typeof Clock; children: React.ReactNode; warn?: boolean }) {
+  const c = warn ? tints.danger.fg : colors.navy;
+  return (
+    <View style={st.fact}>
+      <Icon color={c} size={16} strokeWidth={2} style={{ marginTop: 2 }} />
+      <Text style={[st.factText, warn && { color: c, fontFamily: fonts.subheading }]}>{children}</Text>
+    </View>
+  );
+}
+
+function Action({ icon, tint, label, onPress }: { icon: typeof Clock; tint: keyof typeof tints; label: string; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={label} style={({ pressed }) => [st.action, pressed && { opacity: 0.6 }]}>
+      <IconTile icon={icon} tint={tint} size={58} />
+      <Text style={st.actionText}>{label}</Text>
+    </Pressable>
+  );
+}
+
+// WFH allowance this month (0004 wfh_balance); menstrual tile only for eligible employees, private to them.
+function ThisMonth() {
+  const q = useWfhBalance();
+  const b = q.data;
+  if (!b) return null;
+  const left = (limit: number, used: number) => Math.max(0, limit - Number(used));
+  return (
+    <>
+      <Section title="This month" action="Request" onAction={() => router.push({ pathname: '/request/new', params: { kind: 'wfh' } })} />
+      <View style={st.tiles}>
+        <Allowance tint="info" icon={Laptop} title="WFH" left={left(b.wfh_limit, b.wfh_used)} limit={b.wfh_limit} note="Needs manager approval" />
+        {b.menstrual_limit != null && (
+          <Allowance tint="rose" icon={Droplet} title="Menstrual WFH" left={left(b.menstrual_limit, b.menstrual_used ?? 0)}
+            limit={b.menstrual_limit} note="Private · resets on the 1st" />
+        )}
+      </View>
+    </>
+  );
+}
+
+function Allowance({ tint, icon: Icon, title, left, limit, note }: {
+  tint: keyof typeof tints; icon: typeof Clock; title: string; left: number; limit: number; note: string;
+}) {
+  const t = tints[tint];
+  return (
+    <View style={[st.allow, { backgroundColor: t.bg }]} accessible accessibilityLabel={`${title}: ${left} of ${limit} days left`}>
+      <View style={st.allowIcon}><Icon color={t.fg} size={19} strokeWidth={2} /></View>
+      <Text style={[st.allowTitle, { color: t.fg }]}>{title}</Text>
+      <Text style={[st.allowN, { color: t.fg }]}>{left}<Text style={st.allowOf}> / {limit} days</Text></Text>
+      <Text style={[st.allowNote, { color: t.fg }]}>{note}</Text>
+    </View>
+  );
+}
+
+function RecentRequests() {
+  const mine = useMyRequests();
+  const menstrualIds = useMyMenstrualIds();
+  const rows = (mine.data ?? []).slice(0, 3);
+  return (
+    <>
+      <Section title="My requests" action="View all" onAction={() => router.push('/requests')} />
+      <View style={[ui.card, { paddingVertical: 4 }]}>
+        {mine.isLoading ? <Loading /> : !rows.length ? <Empty text="No requests yet." /> :
+          rows.map((r, i) => <RequestRow key={r.id} r={r} menstrual={menstrualIds.data?.has(r.id)} last={i === rows.length - 1} />)}
+      </View>
+    </>
   );
 }
 
@@ -150,41 +260,60 @@ function TeamToday() {
   if (!show) return null;
 
   const rows = team.data ?? [];
-  const count = (st: string[]) => rows.filter((r) => st.includes(r.status)).length;
+  const count = (s: string[]) => rows.filter((r) => s.includes(r.status)).length;
   const tiles = [
-    { label: 'In office', n: count(['in_office']) + rows.filter((r) => r.status === 'checked_out' && r.mode === 'office').length },
-    { label: 'WFH', n: count(['wfh']) + rows.filter((r) => r.status === 'checked_out' && r.mode === 'wfh').length },
-    { label: 'On leave', n: count(['on_leave']) },
-    { label: 'Not in', n: count(['absent']) },
+    { label: 'In office', tint: 'success' as const, n: count(['in_office']) + rows.filter((r) => r.status === 'checked_out' && r.mode === 'office').length },
+    { label: 'WFH', tint: 'info' as const, n: count(['wfh']) + rows.filter((r) => r.status === 'checked_out' && r.mode === 'wfh').length },
+    { label: 'On leave', tint: 'leave' as const, n: count(['on_leave']) },
+    { label: 'Not in', tint: 'neutral' as const, n: count(['absent']) },
   ];
 
   return (
-    <Card>
-      <H2>Your team today</H2>
-      {team.isLoading ? <Loading /> : team.error ? <ErrorText>{errorMessage(team.error)}</ErrorText> : (
-        <>
-          <View style={st.tiles}>
+    <>
+      <Section title="Your team today" action="Open team" onAction={() => router.push('/team')} />
+      <View style={ui.card}>
+        {team.isLoading ? <Loading /> : team.error ? <ErrorText>{errorMessage(team.error)}</ErrorText> : (
+          <View style={st.teamTiles}>
             {tiles.map((t) => (
-              <View key={t.label} style={st.tile} accessible accessibilityLabel={`${t.label}: ${t.n}`}>
-                <Text style={st.tileN}>{t.n}</Text>
-                <Text style={st.tileL}>{t.label}</Text>
+              <View key={t.label} style={[st.teamTile, { backgroundColor: tints[t.tint].bg }]} accessible accessibilityLabel={`${t.label}: ${t.n}`}>
+                <Text style={[st.teamN, { color: tints[t.tint].fg }]}>{t.n}</Text>
+                <Text style={[st.teamL, { color: tints[t.tint].fg }]}>{t.label}</Text>
               </View>
             ))}
           </View>
-          <Button label="Open team" variant="secondary" onPress={() => router.push('/team')} />
-        </>
-      )}
-    </Card>
+        )}
+      </View>
+    </>
   );
 }
 
 const st = StyleSheet.create({
-  counterRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
-  counter: { fontFamily: fonts.heading, fontSize: 56, color: colors.navy },
-  badge: { position: 'absolute', top: -6, right: -8, backgroundColor: colors.coral, borderRadius: radius.pill, minWidth: 18, height: 18, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
-  badgeText: { fontFamily: fonts.button, fontSize: 10, color: colors.navy },
-  tiles: { flexDirection: 'row', gap: space.xs, marginBottom: space.sm },
-  tile: { flex: 1, backgroundColor: colors.lavender, borderRadius: 12, paddingVertical: space.sm, alignItems: 'center' },
-  tileN: { fontFamily: fonts.heading, fontSize: 24, color: colors.navy },
-  tileL: { fontFamily: fonts.body, fontSize: 12, color: colors.navy },
+  brandRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 7 },
+  brandText: { fontFamily: fonts.display, fontSize: 22, color: colors.white },
+  attCard: { marginTop: -92, backgroundColor: colors.white, borderRadius: radius.hero, padding: 20, gap: 16, ...shadow.card },
+  attHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
+  attTitle: { fontFamily: fonts.subheading, fontSize: 15, color: colors.navy },
+  attBody: { flexDirection: 'row', alignItems: 'center', gap: 18 },
+  ringIn: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, alignItems: 'center', justifyContent: 'center' },
+  ringN: { fontFamily: fonts.display, fontSize: 26, letterSpacing: -0.5, color: colors.navy },
+  ringL: { fontFamily: fonts.body, fontSize: 11, color: colors.muted },
+  facts: { flex: 1, gap: 10 },
+  fact: { flexDirection: 'row', gap: 8, alignItems: 'flex-start' },
+  factText: { flex: 1, fontFamily: fonts.body, fontSize: 13, lineHeight: 19, color: colors.body2 },
+  foot: { textAlign: 'center', fontSize: 12, marginTop: -6 },
+  actions: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4 },
+  action: { alignItems: 'center', gap: 8, width: 72 },
+  actionText: { fontFamily: fonts.body, fontSize: 13, color: colors.graphite },
+  tiles: { flexDirection: 'row', gap: 12 },
+  allow: { flex: 1, borderRadius: radius.card, padding: space.sm, gap: 6 },
+  allowIcon: { width: 36, height: 36, borderRadius: radius.icon, backgroundColor: colors.white, alignItems: 'center', justifyContent: 'center' },
+  allowTitle: { fontFamily: fonts.strong, fontSize: 13, marginTop: 4 },
+  allowN: { fontFamily: fonts.display, fontSize: 26, lineHeight: 30 },
+  allowOf: { fontFamily: fonts.strong, fontSize: 15 },
+  allowNote: { fontFamily: fonts.body, fontSize: 12, lineHeight: 17 },
+  teamTiles: { flexDirection: 'row', gap: space.xs },
+  teamTile: { flex: 1, borderRadius: 14, paddingVertical: 12, alignItems: 'center' },
+  teamN: { fontFamily: fonts.display, fontSize: 24 },
+  teamL: { fontFamily: fonts.body, fontSize: 11 },
 });

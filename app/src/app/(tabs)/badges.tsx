@@ -4,13 +4,13 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { BadgeIcon } from '../../components/BadgeIcon';
-import { Body, Button, Card, Empty, ErrorText, H2, Loading, Screen } from '../../components/ui';
+import { Body, Button, Card, Empty, ErrorText, H2, HeroButton, Loading, Screen } from '../../components/ui';
 import { useMe } from '../../lib/auth';
 import { dateLabel, toYmd } from '../../lib/format';
 import { useBadgeFeed, useDecideNomination, useNominationsToDecide } from '../../lib/queries';
 import { errorMessage } from '../../lib/supabase';
 import type { BadgeAward } from '../../lib/types';
-import { colors, fonts, radius, space } from '../../theme';
+import { colors, fonts, radius, space, tints } from '../../theme';
 
 export default function Badges() {
   const me = useMe();
@@ -30,11 +30,7 @@ export default function Badges() {
       title="Badges"
       refreshing={feed.isRefetching}
       onRefresh={() => { feed.refetch(); toDecide.refetch(); }}
-      right={
-        <Pressable onPress={() => router.push('/badge/give')} accessibilityRole="button" accessibilityLabel="Give a badge" style={st.add} hitSlop={8}>
-          <Plus color={colors.white} size={22} strokeWidth={2} />
-        </Pressable>
-      }
+      right={<HeroButton icon={Plus} label="Give a badge" onPress={() => router.push('/badge/give')} />}
     >
       {isHr && <View style={{ marginBottom: space.sm }}><Button label="Manage badges" variant="secondary" onPress={() => router.push('/badge/manage')} /></View>}
 
@@ -47,7 +43,7 @@ export default function Badges() {
               <AwardLine a={a} verb="nominated for" />
               <View style={st.actions}>
                 <View style={{ flex: 1 }}><Button label="Approve" onPress={() => onDecide(a.id, true)} disabled={decide.isPending} /></View>
-                <View style={{ flex: 1 }}><Button label="Decline" variant="secondary" color={colors.coral} onPress={() => onDecide(a.id, false)} disabled={decide.isPending} /></View>
+                <View style={{ flex: 1 }}><Button label="Decline" variant="secondary" color={tints.danger.fg} onPress={() => onDecide(a.id, false)} disabled={decide.isPending} /></View>
               </View>
             </View>
           ))}
@@ -81,7 +77,6 @@ function AwardLine({ a, verb }: { a: BadgeAward; verb: string }) {
 }
 
 const st = StyleSheet.create({
-  add: { backgroundColor: colors.navy, borderRadius: radius.pill, width: 40, height: 40, alignItems: 'center', justifyContent: 'center' },
   item: { paddingVertical: 12, borderBottomWidth: 1, borderBottomColor: colors.lavender },
   line: { flexDirection: 'row', gap: space.sm, alignItems: 'flex-start' },
   actions: { flexDirection: 'row', gap: space.xs, marginTop: space.xs },

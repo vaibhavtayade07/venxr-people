@@ -1,8 +1,8 @@
 import { Redirect, router, useLocalSearchParams } from 'expo-router';
 import { useEffect, useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { ScrollView, StyleSheet, View } from 'react-native';
 
+import { AuthHero } from '../components/AuthHero';
 import { Body, Button, ErrorText, Field } from '../components/ui';
 import { errorMessage, supabase } from '../lib/supabase';
 import { colors, fonts, space } from '../theme';
@@ -46,10 +46,10 @@ export default function Verify() {
   if (!email) return <Redirect href="/sign-in" />;
 
   return (
-    <SafeAreaView style={st.root}>
+    <ScrollView style={st.root} contentContainerStyle={{ paddingBottom: space.xl }} keyboardShouldPersistTaps="handled">
+      <AuthHero title="Check your" highlight="email." features={false} />
       <View style={st.inner}>
-        <Text style={st.title}>Check your email</Text>
-        <Body muted>We sent a 6-digit code to {email}.</Body>
+        <Body muted>We sent a 6-digit code to <Body style={{ fontFamily: fonts.strong, color: colors.navy }}>{email}</Body>.</Body>
         <View style={{ height: space.md }} />
         <Field
           label="Code"
@@ -78,12 +78,11 @@ export default function Verify() {
         <View style={{ height: space.sm }} />
         <Button label="Use a different email" variant="secondary" onPress={() => router.replace('/sign-in')} />
       </View>
-    </SafeAreaView>
+    </ScrollView>
   );
 }
 
 const st = StyleSheet.create({
   root: { flex: 1, backgroundColor: colors.bg },
-  inner: { flex: 1, justifyContent: 'center', padding: space.md },
-  title: { fontFamily: fonts.heading, fontSize: 28, color: colors.navy, marginBottom: space.xs },
+  inner: { paddingHorizontal: space.md, paddingTop: 30 },
 });

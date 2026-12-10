@@ -659,6 +659,8 @@ src/app/
 
 ## 13. Design system (Venxr theme — Appendix A)
 
+> **Updated 10 Dec 2026:** the app now follows the PM's refreshed screen designs ("Venxr People app screens — refreshed"). `app/src/theme.ts` is the source of truth: navy `#06064A`, background `#F6F7FC`, ink `#0E0E3D`, Plus Jakarta Sans 700/800 for titles and buttons, Poppins 400/500/600 for text, plus soft status tints (`tints.success/warning/danger/info/leave/rose/neutral`: pastel background with dark text of the same hue). Tab screens open with a navy band (rounded bottom); inner screens use a navy header. The values below are the original Appendix A and are kept for reference.
+
 `app/src/theme.ts`:
 
 ```ts
