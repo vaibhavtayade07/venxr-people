@@ -6,8 +6,8 @@
       "channel": "preview",
       "android": { "buildType": "apk" },
       "env": {
-        "EXPO_PUBLIC_SUPABASE_URL": "https://<project>.supabase.co",
-        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "<anon key>"
+        "EXPO_PUBLIC_SUPABASE_URL": "https://nerlomylmnjjwanpxtcf.supabase.co",
+        "EXPO_PUBLIC_SUPABASE_ANON_KEY": "sb_publishable_Gpx9Re-LWxewEje0aSFpVA_qcegey3Z"
       }
     },
     "production": {

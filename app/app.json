@@ -50,6 +50,16 @@
     "scheme": "venxrpeople",
     "runtimeVersion": {
       "policy": "appVersion"
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "1f4614e9-9b5b-4fd1-b45e-bd7724613f92"
+      }
     }
   }
 }
