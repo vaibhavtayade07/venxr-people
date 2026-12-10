@@ -1,5 +1,5 @@
-email,full_name,designation,department,manager_email,role,joined_on,gender
-ceo@venxr.com,Asha Rao,CEO,Leadership,,super_admin,2021-04-01,
-hr@venxr.com,Neha Patil,HR Manager,People,ceo@venxr.com,admin,2022-01-10,
-lead@venxr.com,Rohan Shah,Team Lead,Engineering,ceo@venxr.com,manager,2022-06-01,
-dev1@venxr.com,Kiran Joshi,Engineer,Engineering,lead@venxr.com,employee,2023-07-15,
+email,full_name,designation,department,manager_email,role,joined_on,gender,birthday
+ceo@venxr.com,Asha Rao,CEO,Leadership,,super_admin,2021-04-01,,
+hr@venxr.com,Neha Patil,HR Manager,People,ceo@venxr.com,admin,2022-01-10,,
+lead@venxr.com,Rohan Shah,Team Lead,Engineering,ceo@venxr.com,manager,2022-06-01,,
+dev1@venxr.com,Kiran Joshi,Engineer,Engineering,lead@venxr.com,employee,2023-07-15,,

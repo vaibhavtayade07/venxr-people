@@ -45,6 +45,11 @@ declare
   b json;
   bdg uuid;
   aw badge_awards;
+  g regularisations;
+  far date := ist_today() + (8 - extract(isodow from ist_today())::int) + 21;  -- a Monday 3 weeks after next
+  sick uuid;
+  earned uuid;
+  mental uuid;
 begin
   -- 1. distance self-check: 0.01° latitude ≈ 1112 m
   assert round(distance_m(18.5204, 73.8567, 18.5304, 73.8567)) = 1112, 'distance_m self-check';
@@ -150,7 +155,7 @@ begin
     perform create_request('leave', nextmon + 1, nextmon + 2, 'full', lt, 'too much');  -- 2 days, only 1 left
     raise exception 'FAIL: over balance';
   exception when others then
-    assert sqlerrm = 'Not enough T Casual balance', sqlerrm;
+    assert sqlerrm = 'Not enough T Casual leave: only 1 left', sqlerrm;
   end;
 
   -- 12. weekend-only and Mon–Fri spanning a weekend
@@ -158,7 +163,7 @@ begin
     perform create_request('wfh', nextmon - 2, nextmon - 1, 'full', null, 'weekend');
     raise exception 'FAIL: weekend only';
   exception when others then
-    assert sqlerrm = 'Selected dates are only weekends', sqlerrm;
+    assert sqlerrm = 'Selected dates are only weekends or holidays', sqlerrm;
   end;
   select * into r from create_request('wfh', nextmon + 4, nextmon + 7, 'full', null, 'fri to mon');
   assert r.days = 2, 'Fri..Mon counts 2 days, got ' || r.days;
@@ -303,6 +308,123 @@ begin
     assert sqlerrm like '%row-level security%' or sqlerrm like '%permission denied%', sqlerrm;
   end;
   reset role;
+
+  -- ---------- 0006 attendance extras ----------
+  -- 25. late minutes are set from the check-in time against the office's late_after (10:00)
+  insert into attendance (employee_id, work_date, mode, office_id, check_in_at, check_in_lat, check_in_lng)
+  values (other, ist_today() - 20, 'office', (select id from offices where name = 'T Office'),
+          ((ist_today() - 20) + time '10:22') at time zone 'Asia/Kolkata', 18.52, 73.85)
+  returning * into a;
+  assert a.late_minutes = 22, 'late 22, got ' || a.late_minutes;
+  insert into attendance (employee_id, work_date, mode, check_in_at, check_in_lat, check_in_lng)
+  values (other, ist_today() - 21, 'wfh', ((ist_today() - 21) + time '09:40') at time zone 'Asia/Kolkata', 19.0, 72.8)
+  returning * into a;
+  assert a.late_minutes = 0, 'on time WFH';
+
+  -- 26. regularise a missed check-out: only auto-closed days; the chain approves; attendance is fixed
+  insert into attendance (employee_id, work_date, mode, check_in_at, check_in_lat, check_in_lng)
+  values (dev, ist_today() - 3, 'wfh', ((ist_today() - 3) + time '09:30') at time zone 'Asia/Kolkata', 19.0, 72.8);
+  perform pg_temp.login(dev);
+  begin
+    perform request_regularisation(ist_today(), time '18:00', 'forgot');
+    raise exception 'FAIL: regularised a closed day';
+  exception when others then
+    assert sqlerrm = 'That day already has a check-out', sqlerrm;
+  end;
+  begin
+    perform request_regularisation(ist_today() - 3, time '09:00', 'before in');
+    raise exception 'FAIL: out before in';
+  exception when others then
+    assert sqlerrm = 'Out time must be after your check-in', sqlerrm;
+  end;
+  select * into g from request_regularisation(ist_today() - 3, time '18:30', 'phone died');
+  assert g.status = 'pending' and g.approver_id = lead, 'regularisation pending with lead';
+
+  -- 27. team_attention: the open missed check-out is no longer listed once a fix is pending; a second auto-closed day is
+  insert into attendance (employee_id, work_date, mode, check_in_at, check_in_lat, check_in_lng)
+  values (dev, ist_today() - 4, 'wfh', ((ist_today() - 4) + time '09:30') at time zone 'Asia/Kolkata', 19.0, 72.8);
+  perform pg_temp.login(lead);
+  assert exists (select 1 from team_attention() where employee_id = dev and kind = 'missed_check_out' and work_date = ist_today() - 4),
+    'lead sees missed check-out';
+  assert not exists (select 1 from team_attention() where kind = 'missed_check_out' and work_date = ist_today() - 3),
+    'pending fix hidden';
+  perform pg_temp.login(dev);
+  assert not exists (select 1 from team_attention()), 'employee sees no team attention';
+
+  perform pg_temp.login(other);
+  begin
+    perform decide_regularisation(g.id, true);
+    raise exception 'FAIL: off-chain decided regularisation';
+  exception when others then
+    assert sqlerrm = 'Not allowed', sqlerrm;
+  end;
+  perform pg_temp.login(lead);
+  select * into g from decide_regularisation(g.id, true);
+  select * into a from attendance where id = g.attendance_id;
+  assert not a.auto_closed and a.regularised
+     and (a.check_out_at at time zone 'Asia/Kolkata')::time = time '18:30', 'attendance fixed';
+
+  -- 28. nudge: chain only, once per person, kind and day
+  perform nudge(dev, 'missed_check_out');
+  perform nudge(dev, 'missed_check_out');
+  assert (select count(*) from notifications where employee_id = dev and title = 'Please add your missed check-out') = 1, 'one nudge';
+  perform pg_temp.login(other);
+  begin
+    perform nudge(dev, 'late');
+    raise exception 'FAIL: off-chain nudge';
+  exception when others then
+    assert sqlerrm = 'Not allowed', sqlerrm;
+  end;
+
+  -- 29. wfh_used_for: chain sees a report's regular WFH count; others cannot
+  begin
+    perform wfh_used_for(dev, null);
+    raise exception 'FAIL: off-chain WFH count';
+  exception when others then
+    assert sqlerrm = 'Not allowed', sqlerrm;
+  end;
+  perform pg_temp.login(lead);
+  assert wfh_used_for(dev, d1) = wfh_days_in_month(dev, d1, false) and wfh_days_in_month(dev, d1, true) > 0,
+    'only regular WFH counted';
+
+  -- ---------- 0007 leave pool, private leave, holidays ----------
+  -- 30. Casual-like types share one 24-day pool
+  insert into leave_types (name, yearly_quota, pool) values ('T Sick', 24, 'regular') returning id into sick;
+  insert into leave_types (name, yearly_quota, pool) values ('T Earned', 24, 'regular') returning id into earned;
+  insert into leave_balances (employee_id, leave_type_id, year, used) values (dev, sick, extract(year from far), 23);
+  perform pg_temp.login(dev);
+  begin
+    perform create_request('leave', far, far + 1, 'full', earned, 'trip');
+    raise exception 'FAIL: pool over-spent';
+  exception when others then
+    assert sqlerrm = 'Not enough regular leave: only 1 left', sqlerrm;
+  end;
+  select * into r from create_request('leave', far, far, 'full', earned, 'trip');
+  assert r.days = 1, 'pool day';
+
+  -- 31. private leave: reason never stored, manager sees only the type
+  insert into leave_types (name, yearly_quota, is_private) values ('T Mental', 2, true) returning id into mental;
+  select * into r from create_request('leave', far + 1, far + 1, 'full', mental, 'my secret');
+  assert r.reason = 'Not shared', 'private reason not stored';
+  select * into r from create_request('leave', far + 2, far + 2, 'full', mental, null);
+  assert r.status = 'pending', 'private leave without reason';
+
+  -- 32. holidays are not counted
+  insert into holidays (day, name) values (far + 7, 'T Holiday');
+  begin
+    perform create_request('leave', far + 7, far + 7, 'full', lt, 'holiday');
+    raise exception 'FAIL: holiday-only leave';
+  exception when others then
+    assert sqlerrm = 'Selected dates are only weekends or holidays', sqlerrm;
+  end;
+  select * into r from create_request('wfh', far + 7, far + 8, 'full', null, 'around holiday');
+  assert r.days = 1, 'holiday skipped, got ' || r.days;
+  begin
+    perform request_menstrual_wfh(far + 7);
+    raise exception 'FAIL: menstrual on holiday';
+  exception when others then
+    assert sqlerrm = 'That day is a holiday', sqlerrm;
+  end;
 
   raise notice 'ALL TESTS PASSED';
 end $$;

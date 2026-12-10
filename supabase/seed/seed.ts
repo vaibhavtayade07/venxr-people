@@ -6,11 +6,14 @@ import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
 
 const ROLES = ['super_admin', 'admin', 'manager', 'employee'] as const;
+// Design (10 Dec 2026): Casual, Sick and Earned share one 24-day "regular" pool (0007); per-type quota is
+// unused for pooled types. Mental health: 2 a year, outside the pool, private (no reason stored).
 const LEAVE_TYPES = [
-  { name: 'Casual', yearly_quota: 12 },
-  { name: 'Sick', yearly_quota: 8 },
-  { name: 'Earned', yearly_quota: 15 },
-]; // confirm quotas with HR (PRD open question 3)
+  { name: 'Casual', yearly_quota: 24, pool: 'regular', is_private: false },
+  { name: 'Sick', yearly_quota: 24, pool: 'regular', is_private: false },
+  { name: 'Earned', yearly_quota: 24, pool: 'regular', is_private: false },
+  { name: 'Mental health', yearly_quota: 2, pool: null, is_private: true },
+];
 // Starter badges (M4); HR can add more in the app. Inserted once by name; existing badges and HR's edits are left alone.
 const STARTER_BADGES = [
   { name: 'Campaign Rocket', icon: 'rocket', description: 'Launched a client campaign or media plan ahead of schedule.' },
@@ -31,6 +34,7 @@ type Row = {
   email: string; full_name: string; designation: string; department: string;
   manager_email: string; role: string; joined_on: string;
   gender?: string; // optional column; stored in employee_private (own + HR only), drives menstrual WFH
+  birthday?: string; // optional column, MM-DD (no year); shown to colleagues on the day
 };
 const GENDERS = ['female', 'male', 'other'];
 
@@ -63,6 +67,7 @@ function validate(rows: Row[], domains: string[]) {
     if (!r.full_name) throw new Error(`${r.email}: full_name is empty`);
     if (!ROLES.includes(r.role as (typeof ROLES)[number])) throw new Error(`${r.email}: bad role "${r.role}"`);
     if (r.joined_on && Number.isNaN(Date.parse(r.joined_on))) throw new Error(`${r.email}: bad joined_on`);
+    if (r.birthday && !/^(0[1-9]|1[0-2])-(0[1-9]|[12]\d|3[01])$/.test(r.birthday)) throw new Error(`${r.email}: birthday must be MM-DD or empty`);
     if (r.gender && !GENDERS.includes(r.gender)) throw new Error(`${r.email}: gender must be ${GENDERS.join('/')} or empty`);
     if (emails.has(r.email)) throw new Error(`${r.email}: duplicate`);
     emails.add(r.email);
@@ -106,6 +111,7 @@ async function main() {
       id, email: r.email, full_name: r.full_name,
       designation: r.designation || null, department: r.department || null,
       role: r.role, joined_on: r.joined_on || null, is_active: true,
+      ...(r.birthday !== undefined ? { birthday: r.birthday || null } : {}),
     });
     if (error) throw new Error(`${r.email}: ${error.message}`);
   }
