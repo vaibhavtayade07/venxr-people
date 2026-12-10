@@ -637,8 +637,18 @@ Tables (future): `goals(employee_id, title, weight, status)`, `goal_updates(goal
 | M9-1 | Employee or manager proposes a goal/KRA with a weight; the other side agrees it. Open goals weigh at most 100. Either side can drop a goal. |
 | M9-2 | The employee posts progress (0–100 % + note) on agreed goals; updates are kept. |
 | M9-3 | The appraisal form shows the person's agreed goals with weight, progress and weighted progress. |
-| Not built | Stretch items: skip-level and 360° reviews, calibration view, 1:1 notes, continuous feedback, team goal dashboard. |
 | Tests | 41–46 in `supabase/tests/rpc.sql`. |
+
+**Stretch, built (0011_performance_stretch.sql, 10 Dec 2026):**
+| ID | Acceptance criteria |
+|---|---|
+| M8-S1 | Skip-level: after the manager review, anyone above the direct manager adds a skip-level note. The direct manager and people outside the chain cannot. |
+| M8-S2 | 360°: the person or their manager line asks up to 8 colleagues; each answers from Goals & appraisals. The person reads the answers without names; the manager line and HR see names. |
+| M8-S3 | Calibration: HR sees each cycle's rating spread, averages by department and by reviewer, and can set a calibrated rating with a reason. The manager's rating is kept. |
+| M9-S1 | 1:1 check-ins: one record per person per month; the employee and the manager line each write their own notes and read the other's. No future months. |
+| M9-S2 | Continuous feedback: anyone gives praise or a suggestion to a colleague (not themself). The giver, receiver, the receiver's manager line and HR see it; the receiver is notified. |
+| M9-S3 | Team goals: managers and HR see weighted goal completion per person and per department. |
+| Tests | 47–51 in `supabase/tests/rpc.sql`. |
 
 ---
 
