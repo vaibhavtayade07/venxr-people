@@ -120,6 +120,33 @@ begin
     assert sqlerrm = 'Already checked in today', sqlerrm;
   end;
 
+  -- 7b. auto check-out (0026): needs consent v2; inside resets the timer; 5 min outside closes the day
+  begin
+    perform report_location(18.5249, 73.8567, 10, false);
+    raise exception 'FAIL: report_location without background consent';
+  exception when others then
+    assert sqlerrm = 'Please accept auto check-out consent first', sqlerrm;
+  end;
+  perform accept_location_consent(true);
+  assert report_location(18.521659, 73.858028, 10, false) = 'inside', 'corner of square is inside';
+  assert report_location(18.5249, 73.8567, 10, false) = 'outside', 'first fix outside';
+  assert report_location(18.5249, 73.8567, 10, true) = 'ignored', 'mocked fix ignored';
+  assert report_location(18.5204, 73.8567, 10, false) = 'inside', 'back inside';
+  assert (select outside_since from attendance where employee_id = dev) is null, 'return clears timer';
+  assert report_location(18.5249, 73.8567, 10, false) = 'outside', 'outside again';
+  update attendance set check_in_at = now() - interval '2 hours', outside_since = now() - interval '6 minutes'
+   where employee_id = dev;  -- now() is fixed inside a transaction, so fake the 6 minutes
+  assert report_location(18.5249, 73.8567, 10, false) = 'checked_out', '5 min outside closes';
+  select * into a from attendance where employee_id = dev;
+  assert a.geo_closed and a.check_out_at = now() - interval '6 minutes', 'closed at the moment they left';
+  assert report_location(18.5249, 73.8567, 10, false) = 'none', 'nothing open after close';
+  -- a dead phone is still closed by auto_close_open_attendance
+  update attendance set check_out_at = null, geo_closed = false, outside_since = now() - interval '6 minutes'
+   where employee_id = dev;
+  perform auto_close_open_attendance();
+  assert (select geo_closed from attendance where employee_id = dev), 'auto_close closes left-office day';
+  update attendance set check_out_at = null, geo_closed = false, outside_since = null where employee_id = dev;
+
   -- 8. check-out anywhere
   select * into a from check_out(19.0, 72.8);
   assert a.check_out_at is not null, 'check-out';
