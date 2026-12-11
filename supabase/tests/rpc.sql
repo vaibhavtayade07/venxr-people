@@ -33,6 +33,7 @@ declare
   lead  uuid := '00000000-0000-0000-0000-0000000000a2';
   dev   uuid := '00000000-0000-0000-0000-0000000000a3';
   other uuid := '00000000-0000-0000-0000-0000000000a4';
+  qn    bigint;
   lt    uuid := (select id from leave_types where name = 'T Casual');
   nextmon date := ist_today() + (8 - extract(isodow from ist_today())::int);  -- next Monday
   r requests;
@@ -843,6 +844,28 @@ begin
   select * into tq from take_policy_question();
   assert not tq.allowed and tq.reason = 'total', 'company cap reached';
   delete from policy_questions where employee_id = other;
+
+  -- 56. push tokens (0015): bad tokens refused; a token moves to whoever signed in last; only the owner can forget it;
+  -- a notification queues one push request (pg_net sends nothing because this transaction rolls back)
+  perform pg_temp.login(dev);
+  begin
+    perform save_push_token('not-a-token');
+    raise exception 'FAIL: bad push token saved';
+  exception when others then
+    assert sqlerrm = 'Invalid push token', 'bad push token: ' || sqlerrm;
+  end;
+  perform save_push_token('ExponentPushToken[test-dev-phone]');
+  perform pg_temp.login(lead);
+  perform forget_push_token('ExponentPushToken[test-dev-phone]');
+  assert (select employee_id from push_tokens where token = 'ExponentPushToken[test-dev-phone]') = dev, 'only the owner forgets a token';
+  perform save_push_token('ExponentPushToken[test-dev-phone]');
+  assert (select employee_id from push_tokens where token = 'ExponentPushToken[test-dev-phone]') = lead, 'token moves to the new sign-in';
+  reset role;
+  qn := (select count(*) from net.http_request_queue);
+  perform notify(lead, 'Test push', 'Hello', '/notifications');
+  assert (select count(*) from net.http_request_queue) = qn + 1, 'notification queued a push';
+  perform notify(dev, 'Test push', 'No phone', null);
+  assert (select count(*) from net.http_request_queue) = qn + 1, 'no push for a person without a phone';
 
   raise notice 'ALL TESTS PASSED';
 end $$;
