@@ -2,6 +2,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Switch, Text, View } from 'react-native';
 
+import { PasswordCard } from '../../components/PasswordCard';
 import { ProfileHero, ProfileView } from '../../components/ProfileView';
 import { Body, Button, Card, ErrorText, H2, Loading, Screen } from '../../components/ui';
 import { useMe } from '../../lib/auth';
@@ -22,6 +23,7 @@ export default function Profile() {
       <ProfileView employee={q.data} />
       <Button label="See in org chart" variant="secondary" onPress={() => router.push({ pathname: '/org', params: { id } })} />
       {isHr && <MenstrualWfh employeeId={id} />}
+      {me.role === 'super_admin' && <PasswordCard employeeId={id} />}
     </Screen>
   );
 }

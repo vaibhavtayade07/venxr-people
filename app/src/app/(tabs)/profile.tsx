@@ -2,6 +2,7 @@ import { router } from 'expo-router';
 import { Alert, View } from 'react-native';
 
 import { LeaveSummary, ManagerSummary, MonthStats } from '../../components/ProfileExtras';
+import { PasswordCard } from '../../components/PasswordCard';
 import { ProfileHero, ProfileView } from '../../components/ProfileView';
 import { Body, Button, Row, Screen, s as ui } from '../../components/ui';
 import { isManagerOrAdmin, useAuth, useMe } from '../../lib/auth';
@@ -41,6 +42,8 @@ export default function MyProfile() {
         </Row>
       </View>
       <View style={{ height: 24 }} />
+      <PasswordCard />
+      <View style={{ height: 12 }} />
       <Button label="Sign out" variant="secondary" color={tints.danger.fg} onPress={() =>
         Alert.alert('Sign out?', undefined, [{ text: 'Cancel', style: 'cancel' }, { text: 'Sign out', onPress: signOut }])} />
     </Screen>
