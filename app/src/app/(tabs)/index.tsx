@@ -11,6 +11,7 @@ import { useMe } from '../../lib/auth';
 import { greeting, hmm, longDateLabel, minutesBetween, timeIst, todayIst } from '../../lib/format';
 import { BirthdayBanner, MissedCheckoutBanner, useRecentAttendance, useStreak, WeekStrip } from '../../components/AttendanceExtras';
 import { RequestRow } from '../../components/RequestRow';
+import { HomeCalendar } from '../../components/HomeCalendar';
 import { PipoButton } from '../../components/Pipo';
 import { getFix, LocationError, openSettings } from '../../lib/geo';
 import {
@@ -195,6 +196,7 @@ export default function Home() {
       <RecentRequests />
       <BirthdayBanner />
       <TeamToday />
+      <HomeCalendar />
       <View style={{ height: 48 }} />
     </Screen>
     <PipoButton />
