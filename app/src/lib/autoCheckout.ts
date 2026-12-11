@@ -74,9 +74,12 @@ TaskManager.defineTask<{ locations: Location.LocationObject[] }>(LOCATION_TASK, 
     await stopAutoCheckout();
     return;
   }
+  // Stop GPS only when clearly inside the circle (fix error included), so the OS geofence also sees
+  // the phone inside and fires an exit when it leaves.
   const office = await storedOffice();
+  const margin = Math.min(fix.coords.accuracy ?? 50, 50);
   if (status === 'inside' && office && office.radius_m >= MIN_GEOFENCE_M &&
-      metresFromPin(fix.coords.latitude, fix.coords.longitude, office) < office.radius_m) {
+      metresFromPin(fix.coords.latitude, fix.coords.longitude, office) + margin < office.radius_m) {
     await stopUpdates();
   }
 });

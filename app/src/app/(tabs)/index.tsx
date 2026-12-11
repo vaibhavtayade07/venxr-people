@@ -72,9 +72,10 @@ export default function Home() {
   const offices = useOffices();
   const office = att && !att.check_out_at && att.mode === 'office' ? offices.data?.find((o) => o.id === att.office_id) : undefined;
   useEffect(() => {
-    if (today.isLoading || (att && !att.check_out_at && att.mode === 'office' && !office)) return; // still loading
+    // undefined = still loading or the fetch failed (e.g. offline): keep whatever is running.
+    if (att === undefined || (att && !att.check_out_at && att.mode === 'office' && !office)) return;
     (office ? startAutoCheckout(office) : stopAutoCheckout()).catch(() => {});
-  }, [today.isLoading, att, office]);
+  }, [att, office]);
 
   async function onCheckIn() {
     setError(null);
