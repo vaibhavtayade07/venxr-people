@@ -1,4 +1,4 @@
-import { Stack, useLocalSearchParams } from 'expo-router';
+import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Check } from 'lucide-react-native';
 import { useState } from 'react';
 import { Alert, Image, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -7,7 +7,8 @@ import { expenseRef, limitNote } from '../../components/ExpenseBits';
 import { Body, Button, Card, ErrorText, H2, Loading, Row, Screen, StatusChip } from '../../components/ui';
 import { useMe } from '../../lib/auth';
 import { dateLabel, inr, longDateLabel, timeIst } from '../../lib/format';
-import { useExpense, useExpenseCategories, useReceiptUrl, useWithdrawClaim } from '../../lib/queries';
+import { useAdvanceClaims, useExpense, useExpenseCategories, useReceiptUrl, useSettleAdvance, useWithdrawClaim } from '../../lib/queries';
+import type { Expense } from '../../lib/types';
 import { errorMessage } from '../../lib/supabase';
 import { colors, fonts, radius, tints } from '../../theme';
 
@@ -28,10 +29,11 @@ export default function ExpenseDetail() {
   if (q.error || !q.data) return <Screen><ErrorText>{q.error ? errorMessage(q.error) : 'Claim not found'}</ErrorText></Screen>;
   const e = q.data;
   const mine = e.employee_id === me.id;
-  const note = limitNote(Number(e.amount), cats.data?.find((c) => c.name === e.category));
+  const isAdvance = e.kind === 'advance';
+  const note = isAdvance ? null : limitNote(Number(e.amount), cats.data?.find((c) => c.name === e.category));
 
   const steps = [
-    { label: 'Submitted', sub: `${day(e.created_at)}, ${timeIst(e.created_at)} · ${e.receipt_path ? 'receipt attached' : 'no receipt'}`, done: true },
+    { label: 'Submitted', sub: `${day(e.created_at)}, ${timeIst(e.created_at)}${isAdvance ? '' : ` · ${e.receipt_path ? 'receipt attached' : 'no receipt'}`}`, done: true },
     e.status === 'rejected'
       ? { label: `Rejected${e.decider ? ` by ${e.decider.full_name}` : ''}`, sub: e.reject_reason ?? '', done: true, bad: true }
       : e.status === 'withdrawn'
@@ -45,6 +47,9 @@ export default function ExpenseDetail() {
       label: 'Paid', sub: e.paid_at ? `Marked paid · ${day(e.paid_at)}` : `${e.approver?.full_name ?? 'Your manager'} marks it paid`,
       done: e.status === 'paid',
     }]),
+    ...(isAdvance && e.status === 'paid' ? [{
+      label: 'Settled', sub: e.settled_at ? `${balanceText(e)} · ${day(e.settled_at)}` : 'After the claims against it are decided', done: Boolean(e.settled_at),
+    }] : []),
   ];
 
   function onWithdraw() {
@@ -56,7 +61,7 @@ export default function ExpenseDetail() {
 
   return (
     <Screen refreshing={q.isRefetching} onRefresh={q.refetch}>
-      <Stack.Screen options={{ title: `Claim ${expenseRef(e)}` }} />
+      <Stack.Screen options={{ title: `${isAdvance ? 'Advance' : 'Claim'} ${expenseRef(e)}` }} />
       <Card>
         <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', gap: 12 }}>
           <View style={{ flex: 1 }}>
@@ -89,28 +94,75 @@ export default function ExpenseDetail() {
       <Card>
         <H2>Details</H2>
         <Row><Body muted>Category</Body><Body>{e.category}</Body></Row>
-        <Row><Body muted>Date spent</Body><Body>{longDateLabel(e.spent_on)}</Body></Row>
+        <Row><Body muted>{isAdvance ? 'Asked on' : 'Date spent'}</Body><Body>{longDateLabel(e.spent_on)}</Body></Row>
+        {e.advance_id && (
+          <Row onPress={() => router.push(`/expense/${e.advance_id}`)}><Body muted>Paid from</Body><Body>Your advance</Body></Row>
+        )}
         {note && (
           <Row><Body muted>Policy limit</Body><Body style={{ color: note.over ? tints.warning.fg : tints.success.fg }}>{note.over ? 'Over limit' : 'Within limit'}</Body></Row>
         )}
-        <Row style={{ borderBottomWidth: 0 }}>
+        {!isAdvance && <Row style={{ borderBottomWidth: 0 }}>
           <Body muted>Receipt</Body>
           {e.receipt_path ? (
             <Pressable onPress={() => setShowReceipt((v) => !v)} accessibilityRole="button" hitSlop={8}>
               <Text style={st.link}>{showReceipt ? 'Hide' : 'View'}</Text>
             </Pressable>
           ) : <Body style={{ color: tints.warning.fg }}>Not attached</Body>}
-        </Row>
+        </Row>}
         {showReceipt && (receipt.isLoading ? <Loading /> : receipt.error ? <ErrorText>{errorMessage(receipt.error)}</ErrorText> : receipt.data ? (
           <Image source={{ uri: receipt.data }} style={st.receipt} resizeMode="contain" accessibilityLabel="Receipt photo" />
         ) : null)}
       </Card>
+
+      {isAdvance && <AdvanceClaims advance={e} mine={mine} />}
 
       <ErrorText>{error}</ErrorText>
       {mine && e.status === 'submitted' && (
         <Button label="Withdraw" variant="secondary" color={tints.danger.fg} onPress={onWithdraw} loading={withdraw.isPending} />
       )}
     </Screen>
+  );
+}
+
+const balanceText = (a: Expense) => {
+  const b = Number(a.settle_balance ?? 0);
+  return b > 0 ? `${inr(b)} to return to Finance` : b < 0 ? `${inr(-b)} more due to the employee` : 'Fully used';
+};
+
+// M5.7: claims filed against an advance, what is left, and (for the manager) settling it.
+function AdvanceClaims({ advance: a, mine }: { advance: Expense; mine: boolean }) {
+  const claims = useAdvanceClaims(a.id);
+  const settle = useSettleAdvance();
+  const counted = (claims.data ?? []).filter((c) => c.status === 'approved' || c.status === 'paid');
+  const waiting = (claims.data ?? []).some((c) => c.status === 'submitted');
+  const left = Number(a.amount) - counted.reduce((s, c) => s + Number(c.amount), 0);
+  const onSettle = () => Alert.alert('Settle this advance?', left > 0
+    ? `${inr(left)} is unused. The employee returns it to Finance.`
+    : left < 0 ? `Claims are ${inr(-left)} over the advance. That much more is due to the employee.` : 'The claims use the whole advance.', [
+    { text: 'Cancel', style: 'cancel' },
+    { text: 'Settle', onPress: () => settle.mutate(a.id, { onError: (x) => Alert.alert('Could not settle', errorMessage(x)) }) },
+  ]);
+  return (
+    <Card>
+      <H2>Claims against this advance</H2>
+      {!claims.data?.length ? <Body muted>{mine ? 'None yet. When you file a claim, switch on “Paid from your advance”.' : 'None yet.'}</Body>
+        : claims.data.map((c) => (
+          <Row key={c.id} onPress={() => router.push(`/expense/${c.id}`)}>
+            <Body style={{ flex: 1 }}>{c.description}</Body>
+            <Body>{inr(c.amount)}</Body>
+            <StatusChip status={c.status} />
+          </Row>
+        ))}
+      <Body style={{ fontFamily: fonts.strong, marginTop: 8 }}>
+        {a.settled_at ? `Settled: ${balanceText(a)}` : left >= 0 ? `${inr(left)} of ${inr(a.amount)} not yet claimed` : `${inr(-left)} claimed over the advance`}
+      </Body>
+      {!mine && a.status === 'paid' && !a.settled_at && (
+        <View style={{ marginTop: 8 }}>
+          {waiting ? <Body muted>Decide the claims waiting above before settling.</Body>
+            : <Button label="Settle advance" onPress={onSettle} loading={settle.isPending} />}
+        </View>
+      )}
+    </Card>
   );
 }
 

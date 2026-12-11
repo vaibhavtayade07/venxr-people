@@ -145,7 +145,7 @@ function ExpenseCard({ e }: { e: Expense }) {
   const note = limitNote(Number(e.amount), useExpenseCategories().data?.find((c) => c.name === e.category));
   return (
     <Shell name={e.employee?.full_name ?? ''} employeeId={e.employee_id} pending={decide.isPending}
-      when={`${e.category} · ${dateLabel(e.spent_on)}`}
+      when={`${e.kind === 'advance' ? 'Advance · ' : ''}${e.category} · ${dateLabel(e.spent_on)}`}
       chip={<Text style={st.extraN}>{inr(e.amount)}</Text>}
       reason={
         <>

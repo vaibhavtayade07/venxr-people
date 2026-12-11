@@ -36,7 +36,7 @@ export function ExpenseRow({ e, last, who }: { e: Expense; last?: boolean; who?:
         <IconTile icon={Receipt} tint={e.status === 'rejected' ? 'danger' : e.status === 'paid' ? 'success' : 'warning'} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={st.title} numberOfLines={1}>{who ? e.employee?.full_name : e.description}</Text>
-          <Text style={st.sub}>{e.category} · {dateLabel(e.spent_on)}</Text>
+          <Text style={st.sub}>{e.kind === 'advance' ? 'Advance · ' : ''}{e.category} · {dateLabel(e.spent_on)}</Text>
           <Text style={[st.sub, e.status === 'rejected' && { color: tints.danger.fg }]} numberOfLines={2}>{statusLine(e)}</Text>
         </View>
         <View style={{ alignItems: 'flex-end', gap: 6 }}>

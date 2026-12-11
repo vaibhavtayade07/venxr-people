@@ -2,24 +2,31 @@ import * as ImagePicker from 'expo-image-picker';
 import { router } from 'expo-router';
 import { Camera, ImagePlus, Info } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 
 import { DateField } from '../../components/DateField';
-import { limitNote } from '../../components/ExpenseBits';
-import { Body, Button, ErrorText, Field, Label, Loading, Screen } from '../../components/ui';
+import { expenseRef, limitNote } from '../../components/ExpenseBits';
+import { Body, Button, ErrorText, Field, Label, Loading, Screen, Segmented } from '../../components/ui';
 import { useMe } from '../../lib/auth';
 import { addDays, inr, todayIst } from '../../lib/format';
-import { type ReceiptPhoto, useCreateClaim, useEmployee, useExpenseCategories } from '../../lib/queries';
+import { type ReceiptPhoto, useCreateClaim, useEmployee, useExpenseCategories, useOpenAdvance, useRequestAdvance } from '../../lib/queries';
 import { errorMessage } from '../../lib/supabase';
 import { colors, fonts, radius, space, tints } from '../../theme';
 
-// New expense claim (design page 10). The server re-checks category, amount, date and receipt ownership.
+// New expense claim (design page 10), or an advance asked for up front (M5.7). The server re-checks category, amount,
+// date and receipt ownership; a claim can go against the caller's open advance.
 export default function NewExpense() {
   const me = useMe();
   const manager = useEmployee(me.manager_id);
   const cats = useExpenseCategories();
   const create = useCreateClaim();
+  const request = useRequestAdvance();
+  const openAdvance = useOpenAdvance();
   const today = todayIst();
+  const [kind, setKind] = useState<'claim' | 'advance'>('claim');
+  const [againstAdvance, setAgainstAdvance] = useState(false);
+  const adv = openAdvance.data;
+  const isAdvance = kind === 'advance';
 
   const [receipt, setReceipt] = useState<ReceiptPhoto | null>(null);
   const [category, setCategory] = useState<string | null>(null);
@@ -53,9 +60,11 @@ export default function NewExpense() {
     setError(null);
     if (!category) return setError('Please choose a category.');
     if (!(n > 0)) return setError('Please enter the amount.');
-    if (!description.trim()) return setError('Please add a description.');
+    if (!description.trim()) return setError(isAdvance ? 'Please say what the advance is for.' : 'Please add a description.');
     try {
-      const e = await create.mutateAsync({ category, amount: n, spentOn, description: description.trim(), receipt });
+      const e = isAdvance
+        ? await request.mutateAsync({ category, amount: n, description: description.trim() })
+        : await create.mutateAsync({ category, amount: n, spentOn, description: description.trim(), receipt, advanceId: againstAdvance ? adv?.id : null });
       router.replace(`/expense/${e.id}`);
     } catch (e) {
       setError(errorMessage(e));
@@ -69,8 +78,22 @@ export default function NewExpense() {
 
   return (
     <Screen>
-      <Label>Receipt photo</Label>
-      {receipt ? (
+      <Segmented value={kind} onChange={setKind} options={[{ value: 'claim', label: 'Claim spent money' }, { value: 'advance', label: 'Ask for an advance' }]} />
+      {isAdvance && adv && (
+        <Body style={{ color: tints.warning.fg, marginBottom: space.sm }}>
+          Your advance {expenseRef(adv)} is still open. Your manager settles it before you can ask for another.
+        </Body>
+      )}
+      {!isAdvance && adv && (
+        <View style={st.adv}>
+          <Body style={{ flex: 1 }}>Paid from your advance {expenseRef(adv)} · {inr(adv.amount)}</Body>
+          <Switch value={againstAdvance} onValueChange={setAgainstAdvance} trackColor={{ true: colors.navy }}
+            accessibilityLabel={`Paid from your advance ${expenseRef(adv)}`} />
+        </View>
+      )}
+
+      {!isAdvance && <Label>Receipt photo</Label>}
+      {isAdvance ? null : receipt ? (
         <View style={st.receipt}>
           <Image source={{ uri: receipt.uri }} style={st.thumb} accessibilityLabel="Receipt photo" />
           <View style={{ flex: 1, gap: 8 }}>
@@ -106,25 +129,25 @@ export default function NewExpense() {
         <View style={{ flex: 1 }}>
           <Field label="Amount (₹)" value={amount} onChangeText={(v) => setAmount(v.replace(/[^0-9.,]/g, ''))} keyboardType="decimal-pad" placeholder="0" />
         </View>
-        <DateField label="Date spent" value={spentOn} minimumDate={addDays(today, -90)} maximumDate={today} onChange={setSpentOn} />
+        {!isAdvance && <DateField label="Date spent" value={spentOn} minimumDate={addDays(today, -90)} maximumDate={today} onChange={setSpentOn} />}
       </View>
-      {note && (
+      {note && !isAdvance && (
         <Body style={{ fontSize: 13, marginTop: -8, marginBottom: 12, color: note.over ? tints.warning.fg : tints.success.fg }}>
           {note.text}{note.over ? '. Your manager can still approve it.' : '.'}
         </Body>
       )}
 
-      <Field label="Description" value={description} onChangeText={setDescription} multiline maxLength={300}
-        placeholder="Lunch with Nova Foods team, Q1 plan review" />
+      <Field label={isAdvance ? 'What is it for?' : 'Description'} value={description} onChangeText={setDescription} multiline maxLength={300}
+        placeholder={isAdvance ? 'Client visit to Mumbai, 15–16 Dec: train and hotel' : 'Lunch with Nova Foods team, Q1 plan review'} />
 
       <View style={st.next}>
         <Text style={st.nextEyebrow}>WHAT HAPPENS NEXT</Text>
         <View style={st.steps}>
           <Step n={1} text={`${manager.data?.full_name.split(' ')[0] ?? 'HR'} approves`} />
           <Step n={2} text="They mark it paid" />
-          <Step n={3} text="In your salary account" />
+          <Step n={3} text={isAdvance ? 'Claim what you spend against it' : 'In your salary account'} />
         </View>
-        {!receipt && (
+        {!receipt && !isAdvance && (
           <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
             <Info color={tints.warning.fg} size={16} strokeWidth={2} style={{ marginTop: 2 }} />
             <Body style={{ flex: 1, fontSize: 12, color: tints.warning.fg }}>No receipt attached. Your manager will see that.</Body>
@@ -133,7 +156,9 @@ export default function NewExpense() {
       </View>
 
       <ErrorText>{error}</ErrorText>
-      <Button label={n > 0 ? `Submit claim · ${inr(n)}` : 'Submit claim'} onPress={submit} loading={create.isPending} />
+      <Button
+        label={isAdvance ? (n > 0 ? `Ask for advance · ${inr(n)}` : 'Ask for advance') : n > 0 ? `Submit claim · ${inr(n)}` : 'Submit claim'}
+        onPress={submit} loading={create.isPending || request.isPending} disabled={isAdvance && Boolean(adv)} />
     </Screen>
   );
 }
@@ -157,6 +182,7 @@ function Step({ n, text }: { n: number; text: string }) {
 }
 
 const st = StyleSheet.create({
+  adv: { flexDirection: 'row', alignItems: 'center', gap: space.sm, marginBottom: space.sm },
   pick: { flex: 1, alignItems: 'center', gap: 8, paddingVertical: 20, borderRadius: radius.input, borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.periwinkle, backgroundColor: colors.white },
   pickText: { fontFamily: fonts.strong, fontSize: 13, color: colors.navy },
   receipt: { flexDirection: 'row', alignItems: 'center', gap: 14, padding: 12, borderRadius: radius.input, backgroundColor: tints.success.bg, marginBottom: space.sm },
