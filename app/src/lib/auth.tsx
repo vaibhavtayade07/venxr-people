@@ -2,6 +2,7 @@ import type { Session } from '@supabase/supabase-js';
 import { useQueryClient } from '@tanstack/react-query';
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 
+import { forgetPushToken } from './push';
 import { supabase } from './supabase';
 import type { Employee } from './types';
 
@@ -65,6 +66,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }, []);
 
   async function signOut() {
+    await forgetPushToken().catch(() => {}); // needs the session, so before signing out
     await supabase.auth.signOut();
     qc.clear();
   }

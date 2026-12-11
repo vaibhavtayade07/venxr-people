@@ -9,6 +9,7 @@ import { useEffect } from 'react';
 import { AppState } from 'react-native';
 
 import { AuthProvider, useAuth } from '../lib/auth';
+import { usePush } from '../lib/push';
 import { colors, fonts } from '../theme';
 
 SplashScreen.preventAutoHideAsync();
@@ -22,6 +23,7 @@ AppState.addEventListener('change', (s) => focusManager.setFocused(s === 'active
 
 function Gate() {
   const { ready, me } = useAuth();
+  usePush(me?.id);
 
   useEffect(() => {
     if (ready) SplashScreen.hideAsync();
