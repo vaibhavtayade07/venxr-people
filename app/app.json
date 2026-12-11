@@ -3,7 +3,7 @@
     "name": "Venxr People",
     "slug": "venxr-people",
     "owner": "vaibhav0725s-team",
-    "version": "1.2.0",
+    "version": "1.3.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "light",
@@ -11,7 +11,9 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.venxr.people",
       "infoPlist": {
-        "NSLocationWhenInUseUsageDescription": "Venxr People reads your location only when you check in or check out, to confirm you are at the office."
+        "NSLocationWhenInUseUsageDescription": "Venxr People reads your location when you check in or check out, to confirm you are at the office.",
+        "NSLocationAlwaysAndWhenInUseUsageDescription": "While you are checked in at the office, Venxr People checks your location in the background so you are checked out after 5 minutes outside the office.",
+        "UIBackgroundModes": ["location"]
       }
     },
     "android": {
@@ -25,10 +27,10 @@
       "package": "com.venxr.people",
       "permissions": [
         "ACCESS_FINE_LOCATION",
-        "ACCESS_COARSE_LOCATION"
-      ],
-      "blockedPermissions": [
-        "android.permission.ACCESS_BACKGROUND_LOCATION"
+        "ACCESS_COARSE_LOCATION",
+        "ACCESS_BACKGROUND_LOCATION",
+        "FOREGROUND_SERVICE",
+        "FOREGROUND_SERVICE_LOCATION"
       ]
     },
     "web": {
@@ -41,8 +43,10 @@
       [
         "expo-location",
         {
-          "locationWhenInUsePermission": "Venxr People reads your location only when you check in or check out, to confirm you are at the office.",
-          "isAndroidBackgroundLocationEnabled": false
+          "locationWhenInUsePermission": "Venxr People reads your location when you check in or check out, to confirm you are at the office.",
+          "locationAlwaysAndWhenInUsePermission": "While you are checked in at the office, Venxr People checks your location in the background so you are checked out after 5 minutes outside the office.",
+          "isAndroidBackgroundLocationEnabled": true,
+          "isAndroidForegroundServiceEnabled": true
         }
       ],
       "@react-native-community/datetimepicker",

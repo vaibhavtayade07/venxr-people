@@ -22,6 +22,7 @@ export type Attendance = {
   id: string; employee_id: string; work_date: string; mode: 'office' | 'wfh'; office_id: string | null;
   check_in_at: string; check_out_at: string | null; auto_closed: boolean;
   late_minutes: number; regularised: boolean; // 0006
+  geo_closed: boolean; // 0026: auto checked-out after leaving the office
 };
 
 // 0006: fix for an auto-closed (missed) check-out

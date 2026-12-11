@@ -14,8 +14,9 @@ import { RequestRow } from '../../components/RequestRow';
 import { HomeCalendar } from '../../components/HomeCalendar';
 import { PipoButton } from '../../components/Pipo';
 import { getFix, LocationError, openSettings } from '../../lib/geo';
+import { startAutoCheckout, stopAutoCheckout } from '../../lib/autoCheckout';
 import {
-  useCheckIn, useCheckOut, useConsent, useHasReports, useMyMenstrualIds, useMyRequests, useNotifications, useTeamAttendance,
+  useCheckIn, useCheckOut, useConsent, useHasReports, useMyMenstrualIds, useMyRequests, useNotifications, useOffices, useTeamAttendance,
   useTodayAttendance, useTodayWfh, useWfhBalance,
 } from '../../lib/queries';
 import { errorMessage } from '../../lib/supabase';
@@ -67,9 +68,17 @@ export default function Home() {
   const unread = notes.data?.filter((n) => !n.read_at).length ?? 0;
   const busy = locating || checkIn.isPending || checkOut.isPending;
 
+  // Auto check-out (M1.2) runs only while an office check-in is open; also restarts it after a reboot.
+  const offices = useOffices();
+  const office = att && !att.check_out_at && att.mode === 'office' ? offices.data?.find((o) => o.id === att.office_id) : undefined;
+  useEffect(() => {
+    if (today.isLoading || (att && !att.check_out_at && att.mode === 'office' && !office)) return; // still loading
+    (office ? startAutoCheckout(office) : stopAutoCheckout()).catch(() => {});
+  }, [today.isLoading, att, office]);
+
   async function onCheckIn() {
     setError(null);
-    if (!consent.data) {
+    if (!consent.data?.location || !consent.data.background) {
       router.push('/consent');
       return;
     }
@@ -154,6 +163,7 @@ export default function Home() {
                     </Fact>
                     <Fact icon={att.mode === 'wfh' ? Laptop : MapPin}>{att.mode === 'wfh' ? 'Working from home' : 'Inside the Venxr office'}</Fact>
                     {att.auto_closed && <Fact icon={Clock} warn>Auto checked-out — missed punch</Fact>}
+                    {att.geo_closed && <Fact icon={MapPin} warn>Auto checked-out — left the office</Fact>}
                     {streak >= 2 && <Fact icon={Flame} warn>{streak}-day on-time streak</Fact>}
                   </>
                 ) : (

@@ -36,10 +36,10 @@ export function useConsent() {
   return useQuery({
     queryKey: ['consent', me.id],
     queryFn: async () => {
-      const row = await unwrap<{ location_v1: string | null } | null>(
-        supabase.from('consents').select('location_v1').eq('employee_id', me.id).maybeSingle(),
+      const row = await unwrap<{ location_v1: string | null; location_bg_v1: string | null } | null>(
+        supabase.from('consents').select('location_v1, location_bg_v1').eq('employee_id', me.id).maybeSingle(),
       );
-      return Boolean(row?.location_v1);
+      return { location: Boolean(row?.location_v1), background: Boolean(row?.location_bg_v1) }; // background = v2, 0026
     },
   });
 }
@@ -47,7 +47,7 @@ export function useConsent() {
 export function useAcceptConsent() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: () => unwrap(supabase.rpc('accept_location_consent')),
+    mutationFn: () => unwrap(supabase.rpc('accept_location_consent', { p_background: true })),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['consent'] }),
   });
 }

@@ -2,7 +2,7 @@ import * as Location from 'expo-location';
 import { router } from 'expo-router';
 import { Check, Clock, Database, Laptop, Lock, MapPin } from 'lucide-react-native';
 import { useState } from 'react';
-import { StyleSheet, Text, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 
 import { Body, Button, Card, ErrorText, H2, IconTile, Screen } from '../components/ui';
 import { openSettings } from '../lib/geo';
@@ -10,10 +10,10 @@ import { useAcceptConsent } from '../lib/queries';
 import { errorMessage } from '../lib/supabase';
 import { colors, fonts, space, tints } from '../theme';
 
-// Location consent v1 (PRD M1-2, §14). Changing this text means a new consent version.
+// Location consent v2 (PRD M1-2, §14; v2 adds background auto check-out, 0026). Changing this text means a new consent version.
 const SECTIONS = [
-  { icon: Clock, tint: 'info', h: 'What we collect', b: 'Your GPS coordinates, only at the moment you tap Check in or Check out. Nothing in the background.' },
-  { icon: Laptop, tint: 'success', h: 'Why', b: 'To confirm you are at the Venxr office when you check in (or at home on an approved WFH day).' },
+  { icon: Clock, tint: 'info', h: 'What we collect', b: 'Your GPS coordinates when you tap Check in or Check out. While you are checked in at the office, also in the background once you step outside it. Never on WFH days or after you check out.' },
+  { icon: Laptop, tint: 'success', h: 'Why', b: 'To confirm you are at the Venxr office when you check in (or at home on an approved WFH day), and to check you out automatically after 5 minutes outside the office.' },
   { icon: Lock, tint: 'leave', h: 'Who can see it', b: 'You, your managers in your reporting line, and HR.' },
   { icon: Database, tint: 'neutral', h: 'How long we keep it', b: 'As part of your attendance record while you work at Venxr, stored in India (Mumbai region).' },
 ] as const;
@@ -32,6 +32,11 @@ export default function Consent() {
         setDeclined(true);
         return;
       }
+      // Background location is optional: without it, check-in works but auto check-out stays off.
+      const bg = await Location.requestBackgroundPermissionsAsync();
+      if (!bg.granted) {
+        Alert.alert('Auto check-out is off', 'To be checked out automatically when you leave the office, set location to "Allow all the time" for Venxr People in Settings.');
+      }
       router.back();
     } catch (e) {
       setError(errorMessage(e));
@@ -43,7 +48,7 @@ export default function Consent() {
       <Screen>
         <Card>
           <H2>Location is needed to check in</H2>
-          <Body>Venxr People checks your location only when you tap Check in or Check out. You can allow it any time in Settings.</Body>
+          <Body>Venxr People checks your location when you tap Check in or Check out, and in the background while you are checked in at the office. You can allow it any time in Settings.</Body>
           <View style={{ height: space.sm, }} />
           <Button label="Open settings" onPress={openSettings} />
           <View style={{ height: space.xs }} />
@@ -61,8 +66,8 @@ export default function Consent() {
         </View>
         <View style={st.check}><Check color={tints.success.fg} size={18} strokeWidth={2.5} /></View>
       </View>
-      <Text style={st.title} accessibilityRole="header">Allow location at check-in</Text>
-      <Body muted style={st.sub}>Venxr People checks you are inside the office boundary before you check in.</Body>
+      <Text style={st.title} accessibilityRole="header">Allow location for attendance</Text>
+      <Body muted style={st.sub}>Venxr People checks you are inside the office boundary when you check in, and checks you out after 5 minutes outside it.</Body>
       {SECTIONS.map((x) => (
         <Card key={x.h} style={st.item}>
           <IconTile icon={x.icon} tint={x.tint} />
@@ -74,7 +79,7 @@ export default function Consent() {
       ))}
       <ErrorText>{error}</ErrorText>
       <View style={{ height: space.xs }} />
-      <Button label="I agree, allow at check-in" onPress={agree} loading={accept.isPending} />
+      <Button label="I agree, allow location" onPress={agree} loading={accept.isPending} />
       <View style={{ height: 12 }} />
       <Button label="Not now" variant="secondary" onPress={() => setDeclined(true)} />
     </Screen>
