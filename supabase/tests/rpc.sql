@@ -37,6 +37,9 @@ declare
   qid   uuid;
   yr    int;
   before numeric;
+  adv   uuid;
+  c1    uuid;
+  c2    uuid;
   lt    uuid := (select id from leave_types where name = 'T Casual');
   nextmon date := ist_today() + (8 - extract(isodow from ist_today())::int);  -- next Monday
   r requests;
@@ -980,6 +983,47 @@ begin
          'unused days carried, capped at carry_max';
   assert leave_left(other, lt, yr + 1) = before + (select days from leave_carry where employee_id = other and bucket = lt::text and year = yr + 1),
          'carried days add to next year';
+  reset role;
+
+  -- 62. advances (0021): ask, approve, pay; claims go against it; settling pays them and records the balance
+  update expenses set settled_at = now() where employee_id = dev and kind = 'advance'; -- no open advance from earlier tests
+  perform pg_temp.login(dev);
+  adv := (request_advance('Travel', 3000, 'T client trip')).id;
+  begin
+    perform request_advance('Travel', 100, 'T second');
+    raise exception 'FAIL: second open advance';
+  exception when others then
+    assert sqlerrm = 'Settle your open advance before asking for another', 'second advance: ' || sqlerrm;
+  end;
+  perform pg_temp.login(lead);
+  perform decide_claim(adv, true);
+  assert pay_claims(array[adv]) = 1, 'advance paid';
+  perform pg_temp.login(dev);
+  c1 := (create_claim('Travel', 1000, ist_today(), 'T train')).id;
+  c2 := (create_claim('Travel', 500, ist_today(), 'T taxi')).id;
+  perform set_claim_advance(c1, adv);
+  perform set_claim_advance(c2, adv);
+  perform pg_temp.login(lead);
+  perform decide_claim(c1, true);
+  assert pay_claims(array[c1]) = 0, 'claims against an advance are not paid on their own';
+  begin
+    perform settle_advance(adv);
+    raise exception 'FAIL: settled with an undecided claim';
+  exception when others then
+    assert sqlerrm = 'Decide the claims against this advance first', 'undecided claim: ' || sqlerrm;
+  end;
+  perform decide_claim(c2, true);
+  perform pg_temp.login(dev);
+  begin
+    perform settle_advance(adv);
+    raise exception 'FAIL: employee settled own advance';
+  exception when others then
+    assert sqlerrm = 'Only the claimant''s manager can settle it', 'own settle: ' || sqlerrm;
+  end;
+  perform pg_temp.login(lead);
+  assert (settle_advance(adv)).settle_balance = 1500, 'balance = advance - claims';
+  assert (select count(*) from expenses where advance_id = adv and status = 'paid') = 2, 'claims settled as paid';
+  assert exists (select 1 from notifications where employee_id = dev and title = 'Advance settled'), 'employee told';
   reset role;
 
   raise notice 'ALL TESTS PASSED';
