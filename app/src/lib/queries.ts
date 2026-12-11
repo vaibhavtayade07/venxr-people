@@ -237,6 +237,21 @@ export function useTeamUpcoming() {
   });
 }
 
+// Team calendar (M2.4): others' pending and approved leave/WFH overlapping a date range. RLS limits rows to the
+// caller's reporting chain (HR: everyone); menstrual WFH shows as ordinary WFH because its marker table is private.
+export function useTeamRequestsInRange(from: string, to: string, enabled = true) {
+  const me = useMe();
+  return useQuery({
+    queryKey: ['requests', 'team-range', me.id, from, to],
+    enabled,
+    queryFn: () =>
+      unwrap<Request[]>(
+        supabase.from('requests').select(REQUEST_SELECT).in('status', ['pending', 'approved']).neq('employee_id', me.id)
+          .lte('start_date', to).gte('end_date', from).order('start_date'),
+      ),
+  });
+}
+
 export function useRequest(id: string) {
   return useQuery({
     queryKey: ['requests', 'one', id],

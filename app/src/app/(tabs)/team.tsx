@@ -3,6 +3,7 @@ import { Download } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
+import { HomeCalendar } from '../../components/HomeCalendar';
 import { Button, Chip, Empty, ErrorText, Hero, HeroButton, Loading, Screen, Section, StatusChip, s as ui } from '../../components/ui';
 import { dateLabel, initials, longDateLabel, rangeLabel, timeIst, todayIst } from '../../lib/format';
 import { useNudge, useTeamAttendance, useTeamAttention, useTeamUpcoming } from '../../lib/queries';
@@ -69,6 +70,8 @@ export default function Team() {
             </Pressable>
           ))}
       </View>
+
+      <HomeCalendar team />
 
       <Section title="Upcoming leave & WFH" />
       <View style={[ui.card, { paddingVertical: 4 }]}>
