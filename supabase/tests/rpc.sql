@@ -867,7 +867,7 @@ begin
   perform notify(dev, 'Test push', 'No phone', null);
   assert (select count(*) from net.http_request_queue) = qn + 1, 'no push for a person without a phone';
 
-  -- 0016: Google sign-in only for active @venxr.tech employees.
+  -- 0017: Google sign-in only for active @venxr.tech employees.
   insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000a9', 't-g@venxr.tech');
   insert into employees (id, email, full_name) values ('00000000-0000-0000-0000-0000000000a9', 't-g@venxr.tech', 'T Google');
   insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
