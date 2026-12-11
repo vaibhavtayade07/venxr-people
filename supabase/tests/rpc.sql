@@ -888,6 +888,30 @@ begin
   assert (select photo_url from employees where id = dev) is null, 'photo removed';
   reset role;
 
+  -- 58. policy PDFs (0017): only HR publishes; a new PDF makes a new version with its own file
+  insert into storage.objects (bucket_id, name) values ('policies', 't-a.pdf'), ('policies', 't-b.pdf');
+  perform pg_temp.login(dev);
+  begin
+    perform save_policy(null, 'T Travel', 'money', null, 'Book trains.', 't-a.pdf');
+    raise exception 'FAIL: employee published a policy';
+  exception when others then
+    assert sqlerrm = 'Only HR can publish policies', 'employee publish: ' || sqlerrm;
+  end;
+  perform pg_temp.login(ceo);
+  begin
+    perform save_policy(null, 'T Travel', 'money', null, 'Book trains.', 't-missing.pdf');
+    raise exception 'FAIL: saved a missing PDF';
+  exception when others then
+    assert sqlerrm = 'PDF not found', 'missing pdf: ' || sqlerrm;
+  end;
+  assert save_policy(null, 'T Travel!', 'money', null, 'Book trains.', 't-a.pdf') = 't-travel', 'slug from title';
+  assert save_policy(null, 'T Travel', 'money', null, 'Other.', null) = 't-travel-2', 'slug made unique';
+  perform save_policy('t-travel', 'T Travel', 'money', null, 'Book trains.', 't-b.pdf');
+  assert (select version from policies where slug = 't-travel') = 2, 'new pdf bumps version';
+  assert (select pdf_path from policy_versions where slug = 't-travel' and version = 1) = 't-a.pdf', 'v1 keeps its pdf';
+  assert (select pdf_path from policy_versions where slug = 't-travel' and version = 2) = 't-b.pdf', 'v2 has new pdf';
+  reset role;
+
   raise notice 'ALL TESTS PASSED';
 end $$;
 
