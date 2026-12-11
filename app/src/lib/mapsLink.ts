@@ -27,7 +27,16 @@ export async function coordsFromMapsLink(text: string): Promise<{ lat: number; l
   const url = text.match(/https?:\/\/\S+/)?.[0];
   if (!url) throw new Error('Paste a Google Maps link, or the coordinates like "18.5639, 73.7783".');
   const res = await fetch(url);
-  const found = parseCoords(decodeURIComponent(res.url)) ?? parseCoords(decodeURIComponent(await res.text()));
+  const found = parseCoords(safeDecode(res.url)) ?? parseCoords(safeDecode(await res.text()));
   if (!found) throw new Error('Could not find the location in that link. In Google Maps, open the office, tap Share, then Copy link.');
   return found;
+}
+
+// The page text can hold a stray "%" that decodeURIComponent rejects ("URI malformed"): keep the raw text then.
+function safeDecode(s: string): string {
+  try {
+    return decodeURIComponent(s);
+  } catch {
+    return s;
+  }
 }
