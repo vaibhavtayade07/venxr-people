@@ -1070,6 +1070,13 @@ begin
     assert sqlerrm like 'Google sign-in is only%', 'wrong error: ' || sqlerrm;
   end;
 
+  -- 0024: a temporary password's flag clears only when the password really changes.
+  update employees set must_change_password = true where id = dev;
+  update auth.users set email_confirmed_at = coalesce(email_confirmed_at, now()) where id = dev;
+  assert (select must_change_password from employees where id = dev), 'other updates keep the flag';
+  update auth.users set encrypted_password = 'x-new-hash' where id = dev;
+  assert not (select must_change_password from employees where id = dev), 'new password clears the flag';
+
   raise notice 'ALL TESTS PASSED';
 end $$;
 
