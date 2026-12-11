@@ -4,6 +4,7 @@ import { Alert, Text, View } from 'react-native';
 
 import { Body, Button, Card, ErrorText, Field, H2, Hero, Loading, Screen } from '../components/ui';
 import { useMe } from '../lib/auth';
+import { coordsFromMapsLink } from '../lib/mapsLink';
 import { useDeleteOffice, useOffices, useSaveOffice } from '../lib/queries';
 import { errorMessage } from '../lib/supabase';
 import type { Office } from '../lib/types';
@@ -11,7 +12,7 @@ import { colors, fonts, space, tints } from '../theme';
 
 // M1.1: the super-admin sets office locations and their check-in radius. RLS offices_write (0002) allows only
 // super_admin; the table's checks (0001) bound latitude, longitude and a 20–2000 m radius. No location is read
-// here: the admin types the coordinates (Google Maps: long-press the office, tap the numbers to copy them).
+// here: the admin pastes a Google Maps share link (lib/mapsLink), or types the coordinates.
 export default function Offices() {
   const me = useMe();
   const q = useOffices();
@@ -23,7 +24,7 @@ export default function Offices() {
       <Stack.Screen options={{ title: '' }} />
       <Body muted style={{ marginBottom: space.sm }}>
         People can check in within the radius of any office (plus up to 50 m for GPS accuracy). Check-out works anywhere.
-        {canEdit ? ' In Google Maps, long-press the office and tap the coordinates to copy them.' : ' Only the super-admin can change these.'}
+        {canEdit ? ' To set a location: in Google Maps open the office, tap Share, Copy link, and paste it below.' : ' Only the super-admin can change these.'}
       </Body>
       {q.isLoading ? <Loading /> : q.error ? <ErrorText>{errorMessage(q.error)}</ErrorText> : (
         (q.data ?? []).map((o) => <OfficeCard key={o.id} office={o} canEdit={canEdit} canDelete={(q.data ?? []).length > 1} />)
@@ -45,6 +46,22 @@ function OfficeCard({ office, canEdit, canDelete, onDone }: { office?: Office; c
   const [radius, setRadius] = useState(String(office?.radius_m ?? 150));
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
+  const [link, setLink] = useState('');
+  const [finding, setFinding] = useState(false);
+  const [found, setFound] = useState('');
+
+  const useLink = async () => {
+    setError(''); setFound(''); setFinding(true);
+    try {
+      const c = await coordsFromMapsLink(link);
+      setLat(c.lat.toFixed(6)); setLng(c.lng.toFixed(6)); setSaved(false);
+      setFound(`Found ${c.lat.toFixed(5)}, ${c.lng.toFixed(5)}. Tap ${office ? 'Save changes' : 'Add office'} to keep it.`);
+    } catch (e) {
+      setError(errorMessage(e));
+    } finally {
+      setFinding(false);
+    }
+  };
 
   // Accept "18.5639, 73.7783" pasted into the latitude box, as Google Maps copies it.
   const onLat = (v: string) => {
@@ -83,6 +100,10 @@ function OfficeCard({ office, canEdit, canDelete, onDone }: { office?: Office; c
     <Card>
       <Text style={{ fontFamily: fonts.strong, fontSize: 16, color: colors.navy, marginBottom: space.xs }}>{office ? office.name : 'New office'}</Text>
       <Field label="Name" value={name} onChangeText={(v) => { setName(v); setSaved(false); }} placeholder="Venxr Pune" />
+      <Field label="Google Maps link" value={link} onChangeText={setLink} placeholder="https://maps.app.goo.gl/…" autoCapitalize="none" autoCorrect={false} />
+      <Button label="Use this link" variant="secondary" onPress={useLink} loading={finding} disabled={!link.trim()} />
+      {found ? <Body style={{ color: tints.success.fg, marginTop: space.xs }}>{found}</Body> : null}
+      <Body muted style={{ marginTop: space.sm, marginBottom: space.xs }}>Or type the coordinates:</Body>
       <Field label="Latitude (or paste “lat, lng”)" value={lat} onChangeText={onLat} keyboardType="numbers-and-punctuation" placeholder="18.56390" />
       <Field label="Longitude" value={lng} onChangeText={(v) => { setLng(v); setSaved(false); }} keyboardType="numbers-and-punctuation" placeholder="73.77830" />
       <Field label="Check-in radius (metres, 20–2000)" value={radius} onChangeText={(v) => { setRadius(v); setSaved(false); }} keyboardType="number-pad" />
