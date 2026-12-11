@@ -611,6 +611,15 @@ Decided 10 Dec 2026 (PE with HR input): limits are constants in `0004_wfh_limits
 - New upload for the same policy creates `version + 1`; old versions kept and listed.
 - Employees browse by category, search by title, open the PDF in-app (`react-native-webview` with a signed URL, or open via `expo-web-browser`).
 
+**Built (0012 + 0013, 11 Dec 2026), from the Figma "Policy centre" and "Policy reader" frames:**
+| ID | Acceptance criteria |
+|---|---|
+| M6-1 | Home → Policies (or Me → Policies): search by title, chips All / Time off / Money / Conduct, each policy marked New until the person opens its current version, and a "to read" banner. |
+| M6-2 | The reader shows the text, effective date, "Updated" from v2 on, version history, and a link to the policy chat. |
+| M6-3 | HR edits a policy file and runs `npm run policies`: a changed text becomes the next version, old versions are kept, and everyone sees it as New again. |
+| Not built | PDF upload from the phone (needs a new native module and APK) and download. HR loads text files instead. |
+| Tests | 52–53 in `supabase/tests/rpc.sql`. |
+
 ### M7 — Organisation hierarchy (visual)
 - Data already exists (`manager_id`).
 - Screen: searchable list; tapping a person shows their manager (up) and direct reports (down) — a "drill-down" org chart. Tapping a name opens the profile.
