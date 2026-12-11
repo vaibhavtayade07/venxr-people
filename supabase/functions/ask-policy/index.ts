@@ -1,12 +1,12 @@
-// Policy bot: answers employee questions from the HR policies table (0012) using Claude.
-// The whole policy set goes in the prompt (small enough; no RAG) and is prompt-cached.
-// Secrets: ANTHROPIC_API_KEY via `supabase secrets set`; never in the app.
-import Anthropic from 'npm:@anthropic-ai/sdk';
+// Policy bot: answers employee questions from the HR policies table (0012) using OpenAI.
+// The whole policy set goes in the prompt (small enough; no RAG). It is the stable start of the prompt,
+// so OpenAI's automatic prompt caching makes repeat questions cheaper.
+// Each person may ask policy_question_limit() questions per hour (0014), counted in Postgres.
+// Secrets (Supabase dashboard → Edge Functions → Secrets): OPENAI_API_KEY, optional OPENAI_MODEL. Never in the app.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
-const anthropic = new Anthropic({ apiKey: Deno.env.get('ANTHROPIC_API_KEY') });
-
-const MAX_TURNS = 12; // shortcut: history trimmed client-side and capped here, no per-user rate limit; add one if cost grows
+const MODEL = Deno.env.get('OPENAI_MODEL') || 'gpt-4.1-mini';
+const MAX_TURNS = 12; // history trimmed client-side and capped here
 const MAX_CHARS = 1500;
 
 const RULES = `You are the Venxr People HR policy assistant for Venxr employees.
@@ -27,10 +27,13 @@ function valid(m: unknown): m is Turn[] {
       t.content.length <= MAX_CHARS && t.role === (i % 2 === 0 ? 'user' : 'assistant'));
 }
 
+const timeIst = (iso: string) =>
+  new Date(iso).toLocaleTimeString('en-IN', { hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' });
+
 Deno.serve(async (req) => {
   if (req.method !== 'POST') return json({ error: 'Use POST.' }, 405);
 
-  // The user's own session: RLS decides what they can read (policies_select needs an employee row).
+  // The user's own session: RLS and the limit function act as that person.
   const db = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_ANON_KEY')!, {
     global: { headers: { Authorization: req.headers.get('Authorization') ?? '' } },
   });
@@ -43,28 +46,46 @@ Deno.serve(async (req) => {
   const { data: policies, error } = await db.from('policies').select('title, body').order('slug');
   if (error) return json({ error: 'Could not load the policies. Please try again.' }, 500);
   if (!policies.length) return json({ error: 'No policies have been added yet. Please ask HR.' }, 503);
+
+  const take = await db.rpc('take_policy_question').single<{ allowed: boolean; question_id: number; remaining: number; retry_at: string | null }>();
+  if (take.error) return json({ error: 'Could not check your question limit. Please try again.' }, 500);
+  if (!take.data.allowed) {
+    return json({ error: `You've used your questions for this hour. You can ask again at ${timeIst(take.data.retry_at!)}.`, remaining: 0 }, 429);
+  }
+
   const policyText = policies.map((p) => `<policy title="${p.title}">\n${p.body}\n</policy>`).join('\n\n');
+  const giveBack = () => db.rpc('return_policy_question', { p_id: take.data.question_id });
 
   try {
-    const res = await anthropic.beta.messages.create({
-      model: 'claude-opus-5-5',
-      max_tokens: 16000,
-      output_config: { effort: 'low' },
-      betas: ['server-side-fallback-2026-07-01'],
-      fallbacks: 'default',
-      system: [
-        { type: 'text', text: RULES },
-        // Stable prefix (rules + policies sorted by slug) so repeat questions read from cache.
-        { type: 'text', text: `<policies>\n${policyText}\n</policies>`, cache_control: { type: 'ephemeral', ttl: '1h' } },
-      ],
-      messages: messages.map((t) => ({ role: t.role, content: t.content.trim() })),
+    const res = await fetch('https://api.openai.com/v1/chat/completions', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${Deno.env.get('OPENAI_API_KEY')}` },
+      body: JSON.stringify({
+        model: MODEL,
+        max_completion_tokens: 800,
+        messages: [
+          { role: 'system', content: `${RULES}\n\n<policies>\n${policyText}\n</policies>` },
+          ...messages.map((t) => ({ role: t.role, content: t.content.trim() })),
+        ],
+      }),
     });
-    if (res.stop_reason === 'refusal') return json({ answer: "I can't help with that one. Please ask HR." });
-    const answer = res.content.flatMap((b) => (b.type === 'text' ? [b.text] : [])).join('').trim();
-    return json({ answer: answer || 'Sorry, I could not answer that. Please try rephrasing.' });
+    if (!res.ok) {
+      const body = await res.json().catch(() => null);
+      console.error('ask-policy openai', res.status, body?.error?.code, body?.error?.message);
+      await giveBack();
+      const noCredit = body?.error?.code === 'insufficient_quota';
+      return json({
+        error: noCredit ? 'The assistant has run out of credit. Please tell HR.'
+          : res.status === 429 ? 'The assistant is busy. Please try again in a minute.'
+          : 'The assistant is unavailable right now. Please try again.',
+      }, 502);
+    }
+    const data = await res.json();
+    const answer = String(data.choices?.[0]?.message?.content ?? '').trim();
+    return json({ answer: answer || 'Sorry, I could not answer that. Please try rephrasing.', remaining: take.data.remaining });
   } catch (e) {
-    console.error('ask-policy', e instanceof Anthropic.APIError ? `${e.status} ${e.message}` : e);
-    const busy = e instanceof Anthropic.RateLimitError || (e instanceof Anthropic.APIError && e.status === 529);
-    return json({ error: busy ? 'The assistant is busy. Please try again in a minute.' : 'The assistant is unavailable right now. Please try again.' }, 502);
+    console.error('ask-policy', e);
+    await giveBack();
+    return json({ error: 'The assistant is unavailable right now. Please try again.' }, 502);
   }
 });
