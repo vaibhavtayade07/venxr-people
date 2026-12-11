@@ -278,7 +278,7 @@ create table attendance (
   check_out_lat    double precision,
   check_out_lng    double precision,
   auto_closed      boolean not null default false,     -- closed by system, not by user
-  unique (employee_id, work_date)
+  -- 0027: many sessions per day; unique (employee_id, work_date) where check_out_at is null (one open at a time)
 );
 -- minutes worked are computed, not stored:
 --   extract(epoch from (coalesce(check_out_at, now()) - check_in_at)) / 60
@@ -447,7 +447,7 @@ Self-check to include in the migration or a test SQL file:
 ### `check_in(lat, lng, accuracy_m, mocked) → attendance`
 1. Require consent: `consents.location_v1 is not null`, else `raise 'Please accept location consent first'`.
 2. `work_date := (now() at time zone 'Asia/Kolkata')::date`.
-3. If a row exists for (`auth.uid()`, `work_date`) → `raise 'Already checked in today'`.
+3. If an open session exists for (`auth.uid()`, `work_date`) → `raise 'You are already checked in'` (0027: checking in again after a check-out starts a new session).
 4. If `mocked = true` → `raise 'Mock location detected. Turn off fake GPS apps.'`
 5. Find an approved WFH request covering `work_date` for the caller →
    - if found: `mode = 'wfh'`, no geofence check.
@@ -765,7 +765,7 @@ Rules:
 
 | Case | Behaviour |
 |---|---|
-| Check-in twice in one day | Blocked by `unique(employee_id, work_date)` → "Already checked in today" |
+| Check-in twice in one day | Allowed after a check-out (new session, never late); blocked while a session is open → "You are already checked in" (0027) |
 | Forgot to check out | Auto-closed at 19:00 IST that day, flagged `auto_closed`; shown as "Missed punch" |
 | Check-in after midnight shift | `work_date` is the IST date of check-in; out of scope to split across days |
 | GPS accuracy poor (indoors) | Accuracy allowance up to 50 m added to radius; if accuracy > 200 m, app asks to retry near a window |
@@ -919,7 +919,7 @@ EAS prints a URL/QR for the `.apk`. Share it with employees (they must allow "In
 - No push notifications (in-app only).
 - Single time zone (Asia/Kolkata).
 - Supabase free tier limits (500 MB DB, pausing after inactivity, email rate limits without custom SMTP).
-- Auto check-out on leaving the office (M1.2) needs "Allow all the time" location; Android geofence exits can arrive 2–5 min late and some phones' battery savers stop the task, so the 19:00 time-based close stays as the fallback. Leaving for more than 5 minutes (e.g. lunch outside) ends the day: there is one check-in per day.
+- Auto check-out on leaving the office (M1.2) needs "Allow all the time" location; Android geofence exits can arrive 2–5 min late and some phones' battery savers stop the task, so the 19:00 time-based close stays as the fallback. Leaving for more than 5 minutes (e.g. lunch outside) closes the session; the employee checks in again on return (0027) and the day's time is the sum of its sessions.
 
 ---
 
