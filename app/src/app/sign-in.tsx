@@ -1,5 +1,4 @@
 import { router } from 'expo-router';
-import { GoogleSignin, isErrorWithCode, statusCodes } from '@react-native-google-signin/google-signin';
 import { Lock } from 'lucide-react-native';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
@@ -11,8 +10,17 @@ import { errorMessage, supabase } from '../lib/supabase';
 import { colors, space } from '../theme';
 
 const NOT_REGISTERED = 'This email is not registered with Venxr People. Contact HR.';
-const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
-if (GOOGLE_WEB_CLIENT_ID) GoogleSignin.configure({ webClientId: GOOGLE_WEB_CLIENT_ID, hostedDomain: 'venxr.tech' });
+// The Google module's native part is only in APK builds from versionCode 4 on. Loading it on an older
+// 1.2.0 APK throws, so load it here and hide the Google button when it is missing (same JS for both via OTA).
+type GoogleModule = typeof import('@react-native-google-signin/google-signin');
+let google: GoogleModule | null = null;
+try {
+  google = require('@react-native-google-signin/google-signin') as GoogleModule;
+} catch {
+  google = null;
+}
+const GOOGLE_WEB_CLIENT_ID = google ? process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID : undefined;
+if (google && GOOGLE_WEB_CLIENT_ID) google.GoogleSignin.configure({ webClientId: GOOGLE_WEB_CLIENT_ID, hostedDomain: 'venxr.tech' });
 
 export default function Login() {
   const { blockedReason } = useAuth();
@@ -43,6 +51,8 @@ export default function Login() {
   // Native Google sign-in gives an ID token; Supabase verifies it. The domain and employee check runs in
   // Postgres (0023); the email check here only gives a clearer message.
   async function signInWithGoogle() {
+    if (!google) return;
+    const { GoogleSignin, isErrorWithCode, statusCodes } = google;
     setError(null);
     try {
       await GoogleSignin.hasPlayServices();
