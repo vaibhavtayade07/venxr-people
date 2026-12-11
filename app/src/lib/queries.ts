@@ -6,7 +6,7 @@ import { todayIst } from './format';
 import { supabase } from './supabase';
 import type {
   Appraisal, AppraisalCycle, AttentionKind, AttentionRow, Attendance, Badge, BadgeAward, Feedback, OneOnOne, PeerFeedbackRow, PeerRequest, BadgeIconName, DayPart, Employee, Expense, ExpenseCategory, Holiday,
-  Goal, GoalUpdate, LeaveBalance, LeaveType, Office, OrgPerson, Policy, PolicyCategory, PolicyRead, PolicyVersion,
+  Goal, GoalUpdate, LeaveBalance, LeavePool, LeaveType, Office, OrgPerson, Policy, PolicyCategory, PolicyRead, PolicyVersion,
   Notification, Regularisation, ReqKind, Request, TeamRow, WfhBalance,
 } from './types';
 
@@ -343,7 +343,7 @@ export function useLeaveTypes() {
 export function useLeavePools() {
   return useQuery({
     queryKey: ['leave_pools'],
-    queryFn: () => unwrap<{ name: string; yearly_quota: number }[]>(supabase.from('leave_pools').select('name, yearly_quota').order('name')),
+    queryFn: () => unwrap<LeavePool[]>(supabase.from('leave_pools').select('name, yearly_quota, carry_max').order('name')),
   });
 }
 
@@ -354,8 +354,8 @@ function invalidateLeave(qc: ReturnType<typeof useQueryClient>) {
 export function useSaveLeavePool() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (v: { name: string; yearly_quota: number }) =>
-      unwrap(supabase.from('leave_pools').update({ yearly_quota: v.yearly_quota }).eq('name', v.name).select('name').single()),
+    mutationFn: (v: LeavePool) =>
+      unwrap(supabase.from('leave_pools').update({ yearly_quota: v.yearly_quota, carry_max: v.carry_max }).eq('name', v.name).select('name').single()),
     onSuccess: () => invalidateLeave(qc),
   });
 }
@@ -372,6 +372,10 @@ export function useSaveLeaveType() {
   });
 }
 
+// M2.8: HR carries unused days of `year` into the next year (0020). Returns how many people got days.
+export const useCarryForward = () =>
+  useRpcMutation<number, number>((year) => supabase.rpc('carry_forward_leave', { p_year: year }), ['balances']);
+
 // Refused by the database once the type has requests or balances (foreign keys).
 export function useDeleteLeaveType() {
   const qc = useQueryClient();
@@ -384,6 +388,7 @@ export function useDeleteLeaveType() {
 // One bucket per leave pool (0007: "Regular leave", 24 days shared) and per un-pooled type (e.g. Mental health).
 export type Bucket = {
   key: string; name: string; quota: number; used: number; pending: number; available: number; isPrivate: boolean;
+  carried: number; // included in quota (0020)
   parts: { type: LeaveType; used: number; pending: number }[];
 };
 export type Balances = { buckets: Bucket[]; bucketOf: (typeId: string) => Bucket | undefined };
@@ -398,14 +403,15 @@ export function useBalances(employeeId?: string) {
   return useQuery({
     queryKey: ['balances', who, year],
     queryFn: async (): Promise<Balances> => {
-      const [types, pools, used, pending] = await Promise.all([
+      const [types, pools, used, pending, carry] = await Promise.all([
         unwrap<LeaveType[]>(supabase.from('leave_types').select('*').order('name')),
-        unwrap<{ name: string; yearly_quota: number }[]>(supabase.from('leave_pools').select('*')),
+        unwrap<LeavePool[]>(supabase.from('leave_pools').select('*')),
         unwrap<LeaveBalance[]>(supabase.from('leave_balances').select('*').eq('employee_id', who).eq('year', year)),
         unwrap<Pick<Request, 'leave_type_id' | 'days'>[]>(
           supabase.from('requests').select('leave_type_id, days').eq('employee_id', who).eq('kind', 'leave')
             .eq('status', 'pending').gte('start_date', `${year}-01-01`).lte('start_date', `${year}-12-31`),
         ),
+        unwrap<{ bucket: string; days: number }[]>(supabase.from('leave_carry').select('bucket, days').eq('employee_id', who).eq('year', year)),
       ]);
       const map = new Map<string, Bucket>();
       for (const t of types) {
@@ -413,9 +419,10 @@ export function useBalances(employeeId?: string) {
         const pool = t.pool ? pools.find((p) => p.name === t.pool) : undefined;
         let b = map.get(key);
         if (!b) {
+          const carried = Number(carry.find((c) => c.bucket === key)?.days ?? 0);
           b = {
-            key, name: t.pool ? POOL_NAMES[t.pool] ?? t.pool : t.name, quota: Number(pool?.yearly_quota ?? t.yearly_quota),
-            used: 0, pending: 0, available: 0, isPrivate: t.is_private, parts: [],
+            key, name: t.pool ? POOL_NAMES[t.pool] ?? t.pool : t.name, quota: Number(pool?.yearly_quota ?? t.yearly_quota) + carried,
+            used: 0, pending: 0, available: 0, isPrivate: t.is_private, parts: [], carried,
           };
           map.set(key, b);
         }

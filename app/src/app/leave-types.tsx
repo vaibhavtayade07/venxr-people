@@ -4,9 +4,10 @@ import { Alert, Switch, Text, View } from 'react-native';
 
 import { Body, Button, Card, ErrorText, Field, Hero, Loading, Screen } from '../components/ui';
 import { useMe } from '../lib/auth';
-import { useDeleteLeaveType, useLeavePools, useLeaveTypes, useSaveLeavePool, useSaveLeaveType } from '../lib/queries';
+import { todayIst } from '../lib/format';
+import { useCarryForward, useDeleteLeaveType, useLeavePools, useLeaveTypes, useSaveLeavePool, useSaveLeaveType } from '../lib/queries';
 import { errorMessage } from '../lib/supabase';
-import type { LeaveType } from '../lib/types';
+import type { LeavePool, LeaveType } from '../lib/types';
 import { colors, fonts, space, tints } from '../theme';
 
 // M2.1: HR sets leave types and yearly balances. A type either shares a pool (0007: the 24-day "regular" pool for
@@ -31,6 +32,7 @@ export default function LeaveTypes() {
           {canEdit && (adding
             ? <TypeCard pool={pool?.name ?? null} canEdit onDone={() => setAdding(false)} />
             : <Button label="Add a leave type" variant="secondary" onPress={() => setAdding(true)} />)}
+          {canEdit && <CarryCard />}
         </>
       )}
       <View style={{ height: 24 }} />
@@ -38,14 +40,18 @@ export default function LeaveTypes() {
   );
 }
 
-function PoolCard({ pool, canEdit, members }: { pool: { name: string; yearly_quota: number }; canEdit: boolean; members: string[] }) {
+const validDays = (n: number) => Number.isFinite(n) && n >= 0 && n <= 365;
+
+function PoolCard({ pool, canEdit, members }: { pool: LeavePool; canEdit: boolean; members: string[] }) {
   const save = useSaveLeavePool();
   const [quota, setQuota] = useState(String(pool.yearly_quota));
+  const [carry, setCarry] = useState(String(pool.carry_max));
   const [msg, setMsg] = useState('');
   const submit = () => {
     const n = Number(quota);
-    if (!Number.isFinite(n) || n < 0 || n > 365) return setMsg('Enter days between 0 and 365.');
-    save.mutate({ name: pool.name, yearly_quota: n }, { onSuccess: () => setMsg('Saved.'), onError: (e) => setMsg(errorMessage(e)) });
+    const c = Number(carry);
+    if (!validDays(n) || !validDays(c)) return setMsg('Enter days between 0 and 365.');
+    save.mutate({ name: pool.name, yearly_quota: n, carry_max: c }, { onSuccess: () => setMsg('Saved.'), onError: (e) => setMsg(errorMessage(e)) });
   };
   return (
     <Card style={{ backgroundColor: tints.leave.bg }}>
@@ -54,10 +60,11 @@ function PoolCard({ pool, canEdit, members }: { pool: { name: string; yearly_quo
       {canEdit ? (
         <>
           <Field label="Days per year" value={quota} onChangeText={setQuota} keyboardType="decimal-pad" />
+          <Field label="Unused days carried to next year (max)" value={carry} onChangeText={setCarry} keyboardType="decimal-pad" />
           {msg ? <Body style={{ color: msg === 'Saved.' ? tints.success.fg : tints.danger.fg }}>{msg}</Body> : null}
           <Button label="Save pool" onPress={submit} loading={save.isPending} />
         </>
-      ) : <Body>{pool.yearly_quota} days per year</Body>}
+      ) : <Body>{pool.yearly_quota} days per year{pool.carry_max ? ` · up to ${pool.carry_max} carried forward` : ''}</Body>}
     </Card>
   );
 }
@@ -68,6 +75,7 @@ function TypeCard({ type, pool, canEdit, onDone }: { type?: LeaveType; pool: str
   const [name, setName] = useState(type?.name ?? '');
   const [pooled, setPooled] = useState(type ? type.pool != null : false);
   const [quota, setQuota] = useState(String(type?.yearly_quota ?? 0));
+  const [carry, setCarry] = useState(String(type?.carry_max ?? 0));
   const [isPrivate, setIsPrivate] = useState(type?.is_private ?? false);
   const [msg, setMsg] = useState('');
 
@@ -75,17 +83,24 @@ function TypeCard({ type, pool, canEdit, onDone }: { type?: LeaveType; pool: str
     return (
       <Card>
         <Text style={st.title}>{type.name}</Text>
-        <Body muted>{type.pool ? `Shares the ${type.pool} pool` : `${type.yearly_quota} days per year`}{type.is_private ? ' · private' : ''}</Body>
+        <Body muted>
+          {type.pool ? `Shares the ${type.pool} pool` : `${type.yearly_quota} days per year`}
+          {!type.pool && type.carry_max ? ` · up to ${type.carry_max} carried forward` : ''}{type.is_private ? ' · private' : ''}
+        </Body>
       </Card>
     );
   }
 
   const submit = () => {
     const n = Number(quota);
+    const c = Number(carry);
     if (!name.trim()) return setMsg('Give the leave type a name.');
-    if (!pooled && (!Number.isFinite(n) || n < 0 || n > 365)) return setMsg('Enter days between 0 and 365.');
+    if (!pooled && (!validDays(n) || !validDays(c))) return setMsg('Enter days between 0 and 365.');
     save.mutate(
-      { id: type?.id, name: name.trim(), pool: pooled ? pool : null, yearly_quota: pooled ? (type?.yearly_quota ?? 0) : n, is_private: isPrivate },
+      {
+        id: type?.id, name: name.trim(), pool: pooled ? pool : null, yearly_quota: pooled ? (type?.yearly_quota ?? 0) : n, is_private: isPrivate,
+        carry_max: pooled ? (type?.carry_max ?? 0) : c,
+      },
       { onSuccess: () => { setMsg('Saved.'); onDone?.(); }, onError: (e) => setMsg(errorMessage(e)) },
     );
   };
@@ -105,6 +120,7 @@ function TypeCard({ type, pool, canEdit, onDone }: { type?: LeaveType; pool: str
         </View>
       )}
       {!pooled && <Field label="Days per year" value={quota} onChangeText={setQuota} keyboardType="decimal-pad" />}
+      {!pooled && <Field label="Unused days carried to next year (max)" value={carry} onChangeText={setCarry} keyboardType="decimal-pad" />}
       <View style={st.switchRow}>
         <Body style={{ flex: 1 }}>Private (no reason asked; manager sees the type only)</Body>
         <Switch value={isPrivate} onValueChange={setIsPrivate} trackColor={{ true: colors.navy }} accessibilityLabel="Private leave type" />
@@ -115,6 +131,31 @@ function TypeCard({ type, pool, canEdit, onDone }: { type?: LeaveType; pool: str
         {type && <Button label="Delete" variant="secondary" color={tints.danger.fg} onPress={remove} loading={del.isPending} />}
         {!type && onDone && <Button label="Cancel" variant="secondary" onPress={onDone} />}
       </View>
+    </Card>
+  );
+}
+
+// M2.8: after 31 Dec, HR carries each person's unused days (up to each limit above) into the new year.
+function CarryCard() {
+  const carry = useCarryForward();
+  const thisYear = Number(todayIst().slice(0, 4));
+  const year = todayIst().slice(5) < '12-01' ? thisYear - 1 : thisYear; // in December, offer this year
+  const run = () => Alert.alert(
+    `Carry ${year} leave into ${year + 1}?`,
+    'Each person keeps their unused days, up to the limits above. Running it again recomputes the same numbers.',
+    [{ text: 'Cancel', style: 'cancel' }, {
+      text: 'Carry forward',
+      onPress: () => carry.mutate(year, {
+        onSuccess: (n) => Alert.alert('Done', `${n} balance${n === 1 ? '' : 's'} got carried days for ${year + 1}.`),
+        onError: (e) => Alert.alert('Could not carry leave forward', errorMessage(e)),
+      }),
+    }],
+  );
+  return (
+    <Card>
+      <Text style={st.title}>Carry forward</Text>
+      <Body muted style={{ marginBottom: space.xs }}>Run after 31 Dec, once the year's leave is approved. Carried days add to next year's balance.</Body>
+      <Button label={`Carry ${year} leave into ${year + 1}`} variant="secondary" onPress={run} loading={carry.isPending} />
     </Card>
   );
 }

@@ -41,7 +41,11 @@ export type AttentionRow = {
 export type Holiday = { day: string; name: string };
 
 // 0007: pooled types share leave_pools.yearly_quota; private types store no reason.
-export type LeaveType = { id: string; name: string; yearly_quota: number; pool: string | null; is_private: boolean };
+export type LeaveType = {
+  id: string; name: string; yearly_quota: number; pool: string | null; is_private: boolean;
+  carry_max: number; // unused days that roll into next year (0020); pooled types use the pool's
+};
+export type LeavePool = { name: string; yearly_quota: number; carry_max: number };
 export type LeaveBalance = { employee_id: string; leave_type_id: string; year: number; used: number };
 
 export type Request = {
