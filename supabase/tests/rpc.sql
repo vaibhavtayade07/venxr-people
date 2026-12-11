@@ -60,6 +60,7 @@ declare
   oo one_on_ones;
   po policies;
   pr policy_reads;
+  tq record;
 begin
   -- 1. distance self-check: 0.01° latitude ≈ 1112 m
   assert round(distance_m(18.5204, 73.8567, 18.5304, 73.8567)) = 1112, 'distance_m self-check';
@@ -814,6 +815,25 @@ begin
   assert (select count(*) from policy_reads where employee_id = dev) = 0, 'others'' reads hidden';
   assert (select count(*) from policy_versions where slug = 't-pol') = 3, 'history readable';
   reset role;
+
+  -- ---------- 0014 policy chat limit ----------
+  -- 54. five questions an hour per person; a failed answer gives the question back; others cannot
+  perform pg_temp.login(dev);
+  for i in 1..5 loop
+    select * into tq from take_policy_question();
+    assert tq.allowed and tq.remaining = 5 - i, 'question ' || i || ' allowed';
+  end loop;
+  select * into tq from take_policy_question();
+  assert not tq.allowed and tq.retry_at > now(), '6th question refused with a retry time';
+  perform pg_temp.login(lead);
+  perform return_policy_question((select max(id) from policy_questions where employee_id = dev));
+  assert (select count(*) from policy_questions where employee_id = dev) = 5, 'others cannot give back';
+  select * into tq from take_policy_question();
+  assert tq.allowed and tq.remaining = 4, 'limit is per person';
+  perform pg_temp.login(dev);
+  perform return_policy_question((select max(id) from policy_questions where employee_id = dev));
+  select * into tq from take_policy_question();
+  assert tq.allowed and tq.remaining = 0, 'returned question can be asked again';
 
   raise notice 'ALL TESTS PASSED';
 end $$;
