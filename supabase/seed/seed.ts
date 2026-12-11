@@ -1,6 +1,8 @@
 // Seeds employees (auth users + employees rows), reporting lines, the office and leave types.
 // Re-running updates existing rows and never duplicates. Run on the PE's machine only:
 //   cd supabase/seed && npm install && npm run seed
+// Adding people later: `node --env-file=.env seed.ts employees.csv --people-only` touches only employees,
+// leaving the office (the super-admin may have moved it in the app) and HR's leave-type edits alone.
 // Uses the service-role key (bypasses RLS) — never ship it in the app or commit it.
 import { readFileSync } from 'node:fs';
 import { createClient } from '@supabase/supabase-js';
@@ -134,6 +136,10 @@ async function main() {
     if (error) throw new Error(`${r.email}: ${error.message}`);
   }
 
+  if (process.argv.includes('--people-only')) {
+    console.log(`Done: ${rows.length} employees (people only).`);
+    return;
+  }
   const lat = Number(env('OFFICE_LAT'));
   const lng = Number(env('OFFICE_LNG'));
   const radius = Number(process.env.OFFICE_RADIUS_M ?? 150);
