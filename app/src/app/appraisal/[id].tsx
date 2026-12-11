@@ -6,12 +6,13 @@ import { Body, Button, Card, Chip, ErrorText, Field, H2, Label, Loading, Screen 
 import { useMe } from '../../lib/auth';
 import { dateLabel } from '../../lib/format';
 import {
-  useActiveEmployees, useAppraisal, useCalibrate, useGoals, usePeerFeedback, useRequestPeer, useSubmitManagerReview,
+  useActiveEmployees, useAppraisal, useCalibrate, useEmployeeBadges, useGoals, usePeerFeedback, useRequestPeer, useSubmitManagerReview,
   useSubmitSelfReview, useSubmitSkipReview,
 } from '../../lib/queries';
 import { errorMessage } from '../../lib/supabase';
 import { colors, fonts, radius } from '../../theme';
 import { APPRAISAL_STATUS } from '../../components/appraisalStatus';
+import type { BadgeAward } from '../../lib/types';
 
 // Appraisal form (M8) with the person's agreed goals carried in (M9). The server checks who may write each part.
 export default function AppraisalForm() {
@@ -20,6 +21,7 @@ export default function AppraisalForm() {
   const q = useAppraisal(id);
   const a = q.data;
   const goals = useGoals(a?.employee_id ?? '');
+  const badges = useEmployeeBadges(a?.employee_id ?? '');
 
   if (q.isLoading) return <Screen><Loading /></Screen>;
   if (q.error || !a) return <Screen><ErrorText>{q.error ? errorMessage(q.error) : 'Appraisal not found'}</ErrorText></Screen>;
@@ -56,6 +58,8 @@ export default function AppraisalForm() {
         ))}
         {weighted != null && <Body style={{ fontFamily: fonts.strong, marginTop: 8 }}>Weighted progress: {weighted}%</Body>}
       </Card>
+
+      <BadgeEvidence awards={(badges.data ?? []).filter((b) => b.created_at.slice(0, 10) >= (a.cycle?.period_start ?? '') && b.created_at.slice(0, 10) <= (a.cycle?.period_end ?? ''))} />
 
       <SelfReview id={a.id} text={a.self_review} canWrite={mine && open && a.status === 'self_review'} />
       <ManagerReview id={a.id} text={a.manager_review} rating={a.rating} scale={a.cycle?.scale_max ?? 5}
@@ -247,3 +251,18 @@ const st = StyleSheet.create({
   dotText: { fontFamily: fonts.strong, fontSize: 15, color: colors.navy },
   rating: { fontFamily: fonts.display, fontSize: 28, color: colors.navy },
 });
+
+// M4.6: badges received during the cycle's period, as evidence for the review.
+function BadgeEvidence({ awards }: { awards: BadgeAward[] }) {
+  return (
+    <Card>
+      <H2>Badges in this period</H2>
+      {!awards.length ? <Body muted>No badges received in this period.</Body> : awards.map((b) => (
+        <View key={b.id} style={{ paddingVertical: 6 }}>
+          <Body style={{ fontFamily: fonts.strong, color: colors.navy }}>{b.badge?.name} · {dateLabel(b.created_at.slice(0, 10))}</Body>
+          <Body muted>“{b.citation}”</Body>
+        </View>
+      ))}
+    </Card>
+  );
+}

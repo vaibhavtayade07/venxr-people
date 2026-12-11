@@ -616,6 +616,21 @@ export function useBadgeFeed() {
   });
 }
 
+// M4.5: awards given this month (IST), for the leaderboard. Company-wide, like the feed.
+export function useBadgesThisMonth() {
+  const month = todayIst().slice(0, 7);
+  const [y, m] = month.split('-').map(Number);
+  const next = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
+  return useQuery({
+    queryKey: ['badges', 'month', month],
+    queryFn: () =>
+      unwrap<BadgeAward[]>(
+        supabase.from('badge_awards').select(AWARD_SELECT)
+          .eq('status', 'awarded').gte('created_at', `${month}-01T00:00:00+05:30`).lt('created_at', `${next}-01T00:00:00+05:30`),
+      ),
+  });
+}
+
 // Open nominations the caller may decide. RLS already limits rows to own, HR and the nominee's manager chain.
 export function useNominationsToDecide() {
   const me = useMe();
@@ -632,6 +647,7 @@ export function useNominationsToDecide() {
 export function useEmployeeBadges(employeeId: string) {
   return useQuery({
     queryKey: ['badges', 'of', employeeId],
+    enabled: Boolean(employeeId),
     queryFn: () =>
       unwrap<BadgeAward[]>(
         supabase.from('badge_awards').select(AWARD_SELECT).eq('employee_id', employeeId).eq('status', 'awarded')
