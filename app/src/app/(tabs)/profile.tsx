@@ -43,6 +43,11 @@ export default function MyProfile() {
             <Body style={ui.rowLabel}>Office locations</Body><Body muted>{me.role === 'super_admin' ? 'Check-in radius' : 'View'}</Body>
           </Row>
         )}
+        {(me.role === 'super_admin' || me.role === 'admin') && (
+          <Row onPress={() => router.push('/audit')}>
+            <Body style={ui.rowLabel}>Audit log</Body><Body muted>Who changed what</Body>
+          </Row>
+        )}
         <Row onPress={() => router.push('/org')}>
           <Body style={ui.rowLabel}>Org chart</Body><Body muted>Who reports to whom</Body>
         </Row>

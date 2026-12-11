@@ -528,6 +528,21 @@ export function useSaveEmployeeDetails() {
   });
 }
 
+// ---------- M0.6: audit log (0018; RLS: HR only) ----------
+
+export type AuditEntry = {
+  id: number; at: string; actor_id: string | null; action: 'insert' | 'update' | 'delete'; table_name: string;
+  row_id: string | null; changes: unknown; actor: { full_name: string } | null;
+};
+
+export function useAuditLog() {
+  return useQuery({
+    queryKey: ['audit'],
+    queryFn: () => unwrap<AuditEntry[]>(
+      supabase.from('audit_log').select('*, actor:employees!audit_log_actor_id_fkey(full_name)').order('at', { ascending: false }).limit(200)),
+  });
+}
+
 // ---------- M1: office geofences (super-admin writes, RLS offices_write) ----------
 
 export function useOffices() {
