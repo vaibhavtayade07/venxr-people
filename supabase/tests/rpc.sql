@@ -40,6 +40,8 @@ declare
   adv   uuid;
   c1    uuid;
   c2    uuid;
+  ltl   uuid;
+  s6    date;
   lt    uuid := (select id from leave_types where name = 'T Casual');
   nextmon date := ist_today() + (8 - extract(isodow from ist_today())::int);  -- next Monday
   r requests;
@@ -1024,6 +1026,28 @@ begin
   assert (settle_advance(adv)).settle_balance = 1500, 'balance = advance - claims';
   assert (select count(*) from expenses where advance_id = adv and status = 'paid') = 2, 'claims settled as paid';
   assert exists (select 1 from notifications where employee_id = dev and title = 'Advance settled'), 'employee told';
+  reset role;
+
+  -- 63. long leave (0022): over 5 days a manager's approval is the first of two; the next level makes it final
+  insert into leave_types (name, yearly_quota) values ('T Long', 20) returning id into ltl;
+  s6 := make_date(yr + 1, 6, 1) + ((8 - extract(isodow from make_date(yr + 1, 6, 1))::int) % 7); -- first Monday of next June
+  perform pg_temp.login(dev);
+  r := create_request('leave', s6, s6 + 7, 'full', ltl, 'T long trip'); -- Mon to next Mon: 6 working days
+  assert r.days = 6, 'six working days: ' || r.days;
+  perform pg_temp.login(lead);
+  r := decide_request(r.id, true);
+  assert r.status = 'pending' and r.first_approved_by = lead, 'manager approval is the first of two';
+  assert exists (select 1 from notifications where employee_id = ceo and title = 'Second approval needed'), 'next level asked';
+  begin
+    perform decide_request(r.id, true);
+    raise exception 'FAIL: same manager approved twice';
+  exception when others then
+    assert sqlerrm = 'You already approved this. It needs a second approval', 'twice: ' || sqlerrm;
+  end;
+  perform pg_temp.login(ceo);
+  r := decide_request(r.id, true);
+  assert r.status = 'approved', 'second approval makes it final';
+  assert (select used from leave_balances where employee_id = dev and leave_type_id = ltl and year = yr + 1) = 6, 'balance used once';
   reset role;
 
   raise notice 'ALL TESTS PASSED';
