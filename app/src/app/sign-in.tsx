@@ -40,7 +40,7 @@ export default function Login() {
   async function signInWithPassword() {
     const value = validEmail();
     if (!value) return;
-    if (password.length < 8) { setError('Password must be at least 8 characters.'); return; }
+    if (!password) { setError('Enter your password.'); return; } // HR's temporary passwords are shorter than 8
     setBusy(true);
     setError(null);
     const { error: e } = await supabase.auth.signInWithPassword({ email: value, password });
@@ -56,6 +56,8 @@ export default function Login() {
     setError(null);
     try {
       await GoogleSignin.hasPlayServices();
+      // Forget the last Google account so the picker opens and people choose which account to use.
+      await GoogleSignin.signOut().catch(() => {});
       const res = await GoogleSignin.signIn();
       if (res.type !== 'success') return;
       if (!res.data.user.email.toLowerCase().endsWith('@venxr.tech')) {

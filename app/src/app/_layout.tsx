@@ -31,6 +31,7 @@ function Gate() {
 
   if (!ready) return null;
   const signedIn = Boolean(me);
+  const mustChange = Boolean(me?.must_change_password);
 
   return (
     <Stack
@@ -48,7 +49,10 @@ function Gate() {
         <Stack.Screen name="sign-in" />
         <Stack.Screen name="verify" />
       </Stack.Protected>
-      <Stack.Protected guard={signedIn}>
+      <Stack.Protected guard={signedIn && mustChange}>
+        <Stack.Screen name="set-password" />
+      </Stack.Protected>
+      <Stack.Protected guard={signedIn && !mustChange}>
         <Stack.Screen name="(tabs)" />
         <Stack.Screen name="consent" options={{ presentation: 'modal', headerShown: true, title: 'Location consent' }} />
         <Stack.Screen name="notifications" options={{ headerShown: true, title: 'Notifications' }} />

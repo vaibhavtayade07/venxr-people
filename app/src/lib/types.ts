@@ -9,6 +9,7 @@ export type Employee = {
   designation: string | null; department: string | null; manager_id: string | null;
   role: Role; joined_on: string | null; is_active: boolean;
   birthday: string | null; // 'MM-DD' (0006), optional
+  must_change_password: boolean; // temporary password from HR (0024)
 };
 
 // M1 office geofence: check-in is allowed within radius_m (+ GPS accuracy leeway) of any office.
