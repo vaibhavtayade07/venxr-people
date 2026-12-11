@@ -976,6 +976,16 @@ export function useMyPolicyReads() {
   });
 }
 
+// HR (RLS policy_reads: own or admin): who confirmed reading which version of a policy.
+export function usePolicyReaders(slug: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['policies', 'readers', slug],
+    enabled,
+    queryFn: () => unwrap<{ employee_id: string; version: number; read_at: string }[]>(
+      supabase.from('policy_reads').select('employee_id, version, read_at').eq('slug', slug)),
+  });
+}
+
 export const useMarkPolicyRead = () => useRpcMutation((slug: string) => supabase.rpc('mark_policy_read', { p_slug: slug }), ['policies']);
 
 // Menstrual WFH eligibility (0004 employee_private). RLS: the person and HR read it; only HR writes it.
