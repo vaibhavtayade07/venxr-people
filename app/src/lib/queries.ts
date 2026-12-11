@@ -216,13 +216,17 @@ export function usePendingApprovals() {
   const me = useMe();
   return useQuery({
     queryKey: ['requests', 'approvals', me.id],
-    queryFn: () =>
-      unwrap<Request[]>(
+    // Leave the caller already gave the first of two approvals (0022) waits for someone else.
+    queryFn: async () =>
+      (await unwrap<Request[]>(
         supabase.from('requests').select(REQUEST_SELECT).eq('status', 'pending').neq('employee_id', me.id)
           .order('start_date'),
-      ),
+      )).filter((r) => r.first_approved_by !== me.id),
   });
 }
+
+// Mirrors long_leave_days() in 0022: leave longer than this needs two approvals unless HR approves.
+export const LONG_LEAVE_DAYS = 5;
 
 export function useTeamUpcoming() {
   const me = useMe();

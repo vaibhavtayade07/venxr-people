@@ -5,7 +5,7 @@ import { Alert, View } from 'react-native';
 import { Body, Button, Card, ErrorText, Field, H2, Loading, Row, Screen, StatusChip } from '../../components/ui';
 import { useMe } from '../../lib/auth';
 import { rangeLabel, todayIst } from '../../lib/format';
-import { useBalances, useCancelRequest, useDecideRequest, useMyMenstrualIds, useRequest } from '../../lib/queries';
+import { useBalances, useCancelRequest, useDecideRequest, useEmployee, useMyMenstrualIds, useRequest } from '../../lib/queries';
 import { errorMessage } from '../../lib/supabase';
 import { colors, fonts, space, tints } from '../../theme';
 
@@ -68,6 +68,7 @@ export default function RequestDetail() {
           <Body muted>Reason</Body>
           <Body>{r.reason}</Body>
         </View>
+        {r.first_approved_by && r.status === 'pending' && <FirstApproval id={r.first_approved_by} />}
         {r.decision_note ? (
           <View style={{ paddingVertical: 12 }}>
             <Body muted>Manager's note</Body>
@@ -112,5 +113,16 @@ function RequesterBalance({ employeeId, leaveTypeId }: { employeeId: string; lea
       <H2>Their {row.name} balance</H2>
       <Body>{row.available} available of {row.quota} (used {row.used}, pending {row.pending})</Body>
     </Card>
+  );
+}
+
+// M2.6 (0022): long leave approved once, waiting for the next level.
+function FirstApproval({ id }: { id: string }) {
+  const who = useEmployee(id);
+  return (
+    <Row>
+      <Body muted>First approval</Body>
+      <Body>{who.data?.full_name ?? '…'} · 1 more needed</Body>
+    </Row>
   );
 }
