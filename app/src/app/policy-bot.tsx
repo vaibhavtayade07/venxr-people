@@ -2,7 +2,7 @@ import { FunctionsHttpError } from '@supabase/supabase-js';
 import { SendHorizontal } from 'lucide-react-native';
 import { useQuery } from '@tanstack/react-query';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
+import { ActivityIndicator, Keyboard, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
 import { PipoMark } from '../components/Pipo';
 import { ErrorText, s } from '../components/ui';
@@ -29,6 +29,20 @@ async function ask(history: Turn[]): Promise<{ answer: string; remaining: number
   return data;
 }
 
+// Keyboard height while it is open. Android draws edge-to-edge (the window no longer shrinks for the keyboard),
+// so the chat box is lifted by this much on both platforms.
+function useKeyboardHeight() {
+  const [h, setH] = useState(0);
+  useEffect(() => {
+    const show = Platform.OS === 'ios' ? 'keyboardWillShow' : 'keyboardDidShow';
+    const hide = Platform.OS === 'ios' ? 'keyboardWillHide' : 'keyboardDidHide';
+    const a = Keyboard.addListener(show, (e) => setH(e.endCoordinates.height));
+    const b = Keyboard.addListener(hide, () => setH(0));
+    return () => { a.remove(); b.remove(); };
+  }, []);
+  return h;
+}
+
 // Questions used in the last hour (RLS: own rows), for the "left this hour" line before the first answer.
 function useQuestionsLeft() {
   const me = useMe();
@@ -53,6 +67,8 @@ export default function PolicyBot() {
   const [error, setError] = useState<string | null>(null);
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
   const used = useQuestionsLeft();
+  const keyboard = useKeyboardHeight();
+  useEffect(() => { if (keyboard) scroll.current?.scrollToEnd({ animated: true }); }, [keyboard]);
   const [left, setLeft] = useState<number | null>(null);
   useEffect(() => { if (used.data != null && left == null) setLeft(used.data); }, [used.data, left]);
 
@@ -80,7 +96,7 @@ export default function PolicyBot() {
   }
 
   return (
-    <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={100}>
+    <View style={[s.screen, { paddingBottom: keyboard }]}>
       <ScrollView ref={scroll} contentContainerStyle={{ padding: space.sm, gap: space.xs }}
         onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })} keyboardShouldPersistTaps="handled">
         {!turns.length && (
@@ -122,6 +138,6 @@ export default function PolicyBot() {
           <SendHorizontal color={colors.white} size={22} />
         </Pressable>
       </View>
-    </KeyboardAvoidingView>
+    </View>
   );
 }
