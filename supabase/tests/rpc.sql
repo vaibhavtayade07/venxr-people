@@ -867,6 +867,27 @@ begin
   perform notify(dev, 'Test push', 'No phone', null);
   assert (select count(*) from net.http_request_queue) = qn + 1, 'no push for a person without a phone';
 
+  -- 57. profile photos (0016): only a file in your own folder that exists can become your photo
+  insert into storage.objects (bucket_id, name) values ('avatars', dev::text || '/me.jpg'), ('avatars', lead::text || '/lead.jpg');
+  perform pg_temp.login(dev);
+  begin
+    perform set_my_photo(lead::text || '/lead.jpg');
+    raise exception 'FAIL: used another person''s photo';
+  exception when others then
+    assert sqlerrm = 'Photo not found', 'others'' photo: ' || sqlerrm;
+  end;
+  begin
+    perform set_my_photo(dev::text || '/missing.jpg');
+    raise exception 'FAIL: saved a missing photo';
+  exception when others then
+    assert sqlerrm = 'Photo not found', 'missing photo: ' || sqlerrm;
+  end;
+  perform set_my_photo(dev::text || '/me.jpg');
+  assert (select photo_url from employees where id = dev) = dev::text || '/me.jpg', 'own photo saved';
+  perform set_my_photo(null);
+  assert (select photo_url from employees where id = dev) is null, 'photo removed';
+  reset role;
+
   raise notice 'ALL TESTS PASSED';
 end $$;
 
