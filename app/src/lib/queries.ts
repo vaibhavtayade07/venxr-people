@@ -6,7 +6,7 @@ import { todayIst } from './format';
 import { supabase } from './supabase';
 import type {
   Appraisal, AppraisalCycle, AttentionKind, AttentionRow, Attendance, Badge, BadgeAward, Feedback, OneOnOne, PeerFeedbackRow, PeerRequest, BadgeIconName, DayPart, Employee, Expense, ExpenseCategory, Holiday,
-  Goal, GoalUpdate, LeaveBalance, LeaveType, Policy, PolicyRead, PolicyVersion,
+  Goal, GoalUpdate, LeaveBalance, LeaveType, OrgPerson, Policy, PolicyRead, PolicyVersion,
   Notification, Regularisation, ReqKind, Request, TeamRow, WfhBalance,
 } from './types';
 
@@ -426,6 +426,33 @@ export function useHasReports() {
         .eq('manager_id', me.id).eq('is_active', true);
       if (error) throw error;
       return (count ?? 0) > 0;
+    },
+  });
+}
+
+// ---------- M7: org chart ----------
+
+export function useOrg() {
+  return useQuery({
+    queryKey: ['org'],
+    queryFn: () =>
+      unwrap<OrgPerson[]>(
+        supabase.from('employees').select('id, full_name, designation, department, manager_id, role').eq('is_active', true).order('full_name'),
+      ),
+  });
+}
+
+// Admin only (RLS employees_update). The employees_guard trigger (0002) refuses a reporting-line cycle.
+// .select().single() makes an update RLS filtered to 0 rows an error instead of a silent no-op.
+export function useSetManager() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { id: string; managerId: string | null }) =>
+      unwrap(supabase.from('employees').update({ manager_id: v.managerId }).eq('id', v.id).select('id').single()),
+    onSuccess: (_d, v) => {
+      qc.invalidateQueries({ queryKey: ['org'] });
+      qc.invalidateQueries({ queryKey: ['employee', v.id] });
+      qc.invalidateQueries({ queryKey: ['directory'] });
     },
   });
 }

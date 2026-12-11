@@ -30,6 +30,9 @@ export default function MyProfile() {
         <Row onPress={() => router.push('/holidays')}>
           <Body>Company holidays</Body><Body muted>View</Body>
         </Row>
+        <Row onPress={() => router.push('/org')}>
+          <Body>Org chart</Body><Body muted>Who reports to whom</Body>
+        </Row>
         <Row onPress={() => router.push('/policies')}>
           <Body>Policies</Body><Body muted>HR documents</Body>
         </Row>

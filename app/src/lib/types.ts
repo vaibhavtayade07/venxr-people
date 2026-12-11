@@ -11,6 +11,9 @@ export type Employee = {
   birthday: string | null; // 'MM-DD' (0006), optional
 };
 
+// M7 org chart: the directory with reporting lines.
+export type OrgPerson = Pick<Employee, 'id' | 'full_name' | 'designation' | 'department' | 'manager_id' | 'role'>;
+
 export type Attendance = {
   id: string; employee_id: string; work_date: string; mode: 'office' | 'wfh'; office_id: string | null;
   check_in_at: string; check_out_at: string | null; auto_closed: boolean;

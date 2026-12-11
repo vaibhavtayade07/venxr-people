@@ -1,0 +1,168 @@
+import { router, Stack, useLocalSearchParams } from 'expo-router';
+import { ChevronRight, Search } from 'lucide-react-native';
+import { useState } from 'react';
+import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
+
+import { Button, Card, Empty, ErrorText, Hero, Loading, Screen } from '../components/ui';
+import { useMe } from '../lib/auth';
+import { initials } from '../lib/format';
+import { useOrg, useSetManager } from '../lib/queries';
+import { errorMessage } from '../lib/supabase';
+import type { OrgPerson } from '../lib/types';
+import { colors, fonts, radius, space } from '../theme';
+
+// M7 org chart (PRD §10), drill-down: managers above, the focused person, their direct reports below.
+// Tap a person to move the focus; "Open profile" opens their profile. HR can change the focused person's manager.
+export default function OrgChart() {
+  const params = useLocalSearchParams<{ id?: string }>();
+  const me = useMe();
+  const q = useOrg();
+  const setManager = useSetManager();
+  const [focusId, setFocusId] = useState(params.id ?? me.id);
+  const [search, setSearch] = useState('');
+  const [picking, setPicking] = useState(false);
+  const isHr = me.role === 'admin' || me.role === 'super_admin';
+
+  if (q.isLoading) return <Screen><Loading /></Screen>;
+  if (q.error) return <Screen><ErrorText>{errorMessage(q.error)}</ErrorText></Screen>;
+  const people = q.data ?? [];
+  const byId = new Map(people.map((p) => [p.id, p]));
+  const reportsOf = (id: string) => people.filter((p) => p.manager_id === id);
+  const focus = byId.get(focusId) ?? byId.get(me.id) ?? people[0];
+  if (!focus) return <Screen><Empty text="No one in the directory yet." /></Screen>;
+
+  // Managers from the top down to the focused person's manager.
+  const chain: OrgPerson[] = [];
+  for (let m = byId.get(focus.manager_id ?? ''); m && !chain.includes(m); m = byId.get(m.manager_id ?? '')) chain.unshift(m);
+  const reports = reportsOf(focus.id);
+
+  // Everyone below the focused person cannot become their manager (the server refuses it too).
+  const below = new Set<string>();
+  const walk = (id: string) => reportsOf(id).forEach((r) => { if (!below.has(r.id)) { below.add(r.id); walk(r.id); } });
+  walk(focus.id);
+  const candidates = people.filter((p) => p.id !== focus.id && p.id !== focus.manager_id && !below.has(p.id));
+
+  const term = search.trim().toLowerCase();
+  const matches = term ? people.filter((p) => `${p.full_name} ${p.designation ?? ''} ${p.department ?? ''}`.toLowerCase().includes(term)) : [];
+  const go = (id: string) => { setFocusId(id); setSearch(''); setPicking(false); };
+  const first = focus.full_name.split(' ')[0];
+
+  const change = (managerId: string | null) => {
+    const name = managerId ? byId.get(managerId)?.full_name : null;
+    Alert.alert('Change manager', name ? `${focus.full_name} will report to ${name}.` : `${focus.full_name} will have no manager.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Change',
+        onPress: () => setManager.mutate({ id: focus.id, managerId }, {
+          onSuccess: () => setPicking(false),
+          onError: (e) => Alert.alert('Could not change manager', errorMessage(e)),
+        }),
+      },
+    ]);
+  };
+
+  return (
+    <Screen refreshing={q.isRefetching} onRefresh={q.refetch} hero={<Hero underHeader eyebrow="Organisation" title="Org chart" />}>
+      <Stack.Screen options={{ title: '' }} />
+      <View style={st.search}>
+        <Search color={colors.muted} size={18} />
+        <TextInput value={search} onChangeText={setSearch} placeholder="Search people" placeholderTextColor={colors.placeholder}
+          style={st.searchInput} accessibilityLabel="Search people" />
+      </View>
+
+      {term ? (
+        <Card style={st.list}>
+          {matches.length
+            ? matches.map((p) => <PersonRow key={p.id} p={p} reports={reportsOf(p.id).length} onPress={() => go(p.id)} />)
+            : <Text style={st.muted}>No one matches “{search.trim()}”.</Text>}
+        </Card>
+      ) : (
+        <>
+          {chain.map((p) => (
+            <View key={p.id}>
+              <Card style={st.list}><PersonRow p={p} reports={reportsOf(p.id).length} onPress={() => go(p.id)} /></Card>
+              <View style={st.line} />
+            </View>
+          ))}
+
+          <View style={st.focus} accessible accessibilityLabel={`${focus.full_name}, ${focus.designation ?? ''}, ${reports.length} direct reports`}>
+            <View style={st.bigAvatar}><Text style={st.bigAvatarText}>{initials(focus.full_name)}</Text></View>
+            <Text style={st.focusName}>{focus.full_name}{focus.id === me.id ? ' (you)' : ''}</Text>
+            <Text style={st.focusSub}>{[focus.designation, focus.department].filter(Boolean).join(' · ') || '—'}</Text>
+            <Text style={st.focusSub}>
+              {focus.manager_id ? '' : 'Top of the organisation · '}
+              {reports.length === 1 ? '1 direct report' : `${reports.length} direct reports`}
+            </Text>
+          </View>
+          <View style={st.actions}>
+            <Button label="Open profile" variant="secondary" onPress={() => router.push(`/profile/${focus.id}`)} />
+            {isHr && (
+              <Button label={picking ? 'Cancel' : 'Change manager'} variant="secondary" loading={setManager.isPending}
+                onPress={() => setPicking(!picking)} />
+            )}
+          </View>
+
+          {picking && (
+            <>
+              <Text style={st.group}>Pick {first}'s new manager</Text>
+              <Card style={st.list}>
+                {focus.manager_id && (
+                  <Pressable onPress={() => change(null)} style={st.row} accessibilityRole="button">
+                    <Text style={st.name}>No manager (top of the organisation)</Text>
+                  </Pressable>
+                )}
+                {candidates.map((p) => <PersonRow key={p.id} p={p} onPress={() => change(p.id)} />)}
+              </Card>
+            </>
+          )}
+
+          {reports.length > 0 && (
+            <>
+              <View style={st.line} />
+              <Text style={st.group}>Direct reports · {reports.length}</Text>
+              <Card style={st.list}>
+                {reports.map((p) => <PersonRow key={p.id} p={p} reports={reportsOf(p.id).length} onPress={() => go(p.id)} />)}
+              </Card>
+            </>
+          )}
+        </>
+      )}
+    </Screen>
+  );
+}
+
+function PersonRow({ p, reports, onPress }: { p: OrgPerson; reports?: number; onPress: () => void }) {
+  const sub = [p.designation, p.department].filter(Boolean).join(' · ');
+  return (
+    <Pressable onPress={onPress} style={({ pressed }) => [st.row, pressed && { opacity: 0.7 }]} accessibilityRole="button"
+      accessibilityLabel={`${p.full_name}${sub ? `, ${sub}` : ''}${reports ? `, ${reports} reports` : ''}`}>
+      <View style={st.avatar}><Text style={st.avatarText}>{initials(p.full_name)}</Text></View>
+      <View style={{ flex: 1 }}>
+        <Text style={st.name} numberOfLines={1}>{p.full_name}</Text>
+        {sub ? <Text style={st.muted} numberOfLines={1}>{sub}</Text> : null}
+      </View>
+      {reports ? <Text style={st.count}>{reports} {reports === 1 ? 'report' : 'reports'}</Text> : null}
+      <ChevronRight color={colors.muted} size={18} />
+    </Pressable>
+  );
+}
+
+const st = StyleSheet.create({
+  search: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.white, borderRadius: radius.input, borderWidth: 1.5, borderColor: colors.periwinkle, paddingHorizontal: 14, marginBottom: space.md },
+  searchInput: { flex: 1, paddingVertical: 12, fontFamily: fonts.body, fontSize: 14, color: colors.graphite },
+  list: { paddingVertical: 4 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
+  avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.lavender, alignItems: 'center', justifyContent: 'center' },
+  avatarText: { fontFamily: fonts.heading, fontSize: 14, color: colors.navy },
+  name: { fontFamily: fonts.strong, fontSize: 15, color: colors.navy },
+  muted: { fontFamily: fonts.body, fontSize: 13, color: colors.body2 },
+  count: { fontFamily: fonts.subheading, fontSize: 12, color: colors.body2 },
+  line: { width: 2, height: 18, backgroundColor: colors.periwinkle, alignSelf: 'center' },
+  focus: { alignItems: 'center', gap: 4, backgroundColor: colors.white, borderRadius: radius.card, borderWidth: 2, borderColor: colors.navy, padding: space.md },
+  bigAvatar: { width: 64, height: 64, borderRadius: 32, backgroundColor: colors.navy, alignItems: 'center', justifyContent: 'center', marginBottom: 4 },
+  bigAvatarText: { fontFamily: fonts.heading, fontSize: 22, color: colors.white },
+  focusName: { fontFamily: fonts.heading, fontSize: 18, color: colors.navy, textAlign: 'center' },
+  focusSub: { fontFamily: fonts.body, fontSize: 13, color: colors.body2, textAlign: 'center' },
+  actions: { gap: space.xs, marginTop: space.sm },
+  group: { fontFamily: fonts.subheading, fontSize: 13, color: colors.body2, marginTop: space.md, marginBottom: space.xs },
+});

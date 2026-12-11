@@ -1,9 +1,9 @@
-import { useLocalSearchParams } from 'expo-router';
+import { router, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Switch, Text, View } from 'react-native';
 
 import { ProfileHero, ProfileView } from '../../components/ProfileView';
-import { Body, Card, ErrorText, H2, Loading, Screen } from '../../components/ui';
+import { Body, Button, Card, ErrorText, H2, Loading, Screen } from '../../components/ui';
 import { useMe } from '../../lib/auth';
 import { useEmployee, useMenstrualEligible, useSetMenstrualEligible } from '../../lib/queries';
 import { errorMessage } from '../../lib/supabase';
@@ -20,6 +20,7 @@ export default function Profile() {
   return (
     <Screen hero={<ProfileHero employee={q.data} underHeader />}>
       <ProfileView employee={q.data} />
+      <Button label="See in org chart" variant="secondary" onPress={() => router.push({ pathname: '/org', params: { id } })} />
       {isHr && <MenstrualWfh employeeId={id} />}
     </Screen>
   );
