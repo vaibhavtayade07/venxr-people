@@ -35,6 +35,8 @@ declare
   other uuid := '00000000-0000-0000-0000-0000000000a4';
   qn    bigint;
   qid   uuid;
+  yr    int;
+  before numeric;
   lt    uuid := (select id from leave_types where name = 'T Casual');
   nextmon date := ist_today() + (8 - extract(isodow from ist_today())::int);  -- next Monday
   r requests;
@@ -959,7 +961,28 @@ begin
   end;
   reset role;
 
-  -- 0021: Google sign-in only for active @venxr.tech employees.
+  -- 61. carry-forward (0020): HR carries unused days, capped by carry_max, and they add to next year's balance
+  update leave_types set carry_max = 1 where id = lt;
+  yr := extract(year from ist_today())::int;
+  perform pg_temp.login(dev);
+  begin
+    perform carry_forward_leave(yr);
+    raise exception 'FAIL: employee carried leave forward';
+  exception when others then
+    assert sqlerrm = 'Only HR can carry leave forward', 'employee carry: ' || sqlerrm;
+  end;
+  perform pg_temp.login(ceo);
+  before := leave_left(other, lt, yr + 1);
+  perform carry_forward_leave(yr);
+  perform carry_forward_leave(yr); -- running again gives the same numbers
+  assert (select days from leave_carry where employee_id = other and bucket = lt::text and year = yr + 1)
+       = least(1, greatest(0, 2 - coalesce((select sum(used) from leave_balances where employee_id = other and leave_type_id = lt and year = yr), 0))),
+         'unused days carried, capped at carry_max';
+  assert leave_left(other, lt, yr + 1) = before + (select days from leave_carry where employee_id = other and bucket = lt::text and year = yr + 1),
+         'carried days add to next year';
+  reset role;
+
+  -- 0022: Google sign-in only for active @venxr.tech employees.
   insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000a9', 't-g@venxr.tech');
   insert into employees (id, email, full_name) values ('00000000-0000-0000-0000-0000000000a9', 't-g@venxr.tech', 'T Google');
   insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)

@@ -41,7 +41,7 @@ export default function Login() {
   }
 
   // Native Google sign-in gives an ID token; Supabase verifies it. The domain and employee check runs in
-  // Postgres (0021); the email check here only gives a clearer message.
+  // Postgres (0022); the email check here only gives a clearer message.
   async function signInWithGoogle() {
     setError(null);
     try {
