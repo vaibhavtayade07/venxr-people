@@ -58,6 +58,8 @@ declare
   gl goals;
   pf peer_feedback;
   oo one_on_ones;
+  po policies;
+  pr policy_reads;
 begin
   -- 1. distance self-check: 0.01° latitude ≈ 1112 m
   assert round(distance_m(18.5204, 73.8567, 18.5304, 73.8567)) = 1112, 'distance_m self-check';
@@ -780,6 +782,37 @@ begin
   perform pg_temp.login(lead);
   set local role authenticated;
   assert (select count(*) from feedback where to_id = other) = 0, 'lead outside other''s line sees nothing';
+  reset role;
+
+  -- ---------- 0013 policy centre ----------
+  -- 52. a changed body is a new version; the old one is kept; a title-only change is not
+  insert into policies (slug, title, body, category, effective_date) values ('t-pol', 'T policy', 'one', 'time_off', '2026-01-01')
+  returning * into po;
+  assert po.version = 1, 'first version';
+  update policies set body = 'two' where slug = 't-pol' returning * into po;
+  assert po.version = 2 and po.effective_date = ist_today(), 'body change: v2 effective today';
+  update policies set title = 'T policy renamed' where slug = 't-pol' returning * into po;
+  assert po.version = 2, 'title change keeps the version';
+  assert (select count(*) from policy_versions where slug = 't-pol') = 2, 'both versions kept';
+  assert (select body from policy_versions where slug = 't-pol' and version = 1) = 'one', 'v1 text kept';
+
+  -- 53. read status: per person, per version; own rows only
+  perform pg_temp.login(dev);
+  select * into pr from mark_policy_read('t-pol');
+  assert pr.version = 2, 'read v2';
+  begin
+    perform mark_policy_read('no-such-policy');
+    raise exception 'FAIL: read unknown policy';
+  exception when others then
+    assert sqlerrm = 'Policy not found', sqlerrm;
+  end;
+  reset role;
+  update policies set body = 'three' where slug = 't-pol';
+  assert (select version from policy_reads where employee_id = dev and slug = 't-pol') = 2, 'v3 is unread';
+  perform pg_temp.login(lead);
+  set local role authenticated;
+  assert (select count(*) from policy_reads where employee_id = dev) = 0, 'others'' reads hidden';
+  assert (select count(*) from policy_versions where slug = 't-pol') = 3, 'history readable';
   reset role;
 
   raise notice 'ALL TESTS PASSED';
