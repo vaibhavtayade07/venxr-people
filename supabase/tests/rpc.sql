@@ -867,6 +867,26 @@ begin
   perform notify(dev, 'Test push', 'No phone', null);
   assert (select count(*) from net.http_request_queue) = qn + 1, 'no push for a person without a phone';
 
+  -- 0016: Google sign-in only for active @venxr.tech employees.
+  insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000a9', 't-g@venxr.tech');
+  insert into employees (id, email, full_name) values ('00000000-0000-0000-0000-0000000000a9', 't-g@venxr.tech', 'T Google');
+  insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+    values ('g-ok', '00000000-0000-0000-0000-0000000000a9', '{"email":"t-g@venxr.tech","sub":"g-ok"}', 'google', now(), now(), now());
+  begin
+    insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)
+      values ('g-bad', dev, '{"email":"t-dev@test.local","sub":"g-bad"}', 'google', now(), now(), now());
+    raise exception 'google identity for a non-company email was allowed';
+  exception when raise_exception then
+    assert sqlerrm like 'Google sign-in is only%', 'wrong error: ' || sqlerrm;
+  end;
+  update employees set is_active = false where id = '00000000-0000-0000-0000-0000000000a9';
+  begin
+    update auth.identities set identity_data = identity_data || '{"x":1}' where provider_id = 'g-ok';
+    raise exception 'google login for an inactive employee was allowed';
+  exception when raise_exception then
+    assert sqlerrm like 'Google sign-in is only%', 'wrong error: ' || sqlerrm;
+  end;
+
   raise notice 'ALL TESTS PASSED';
 end $$;
 
