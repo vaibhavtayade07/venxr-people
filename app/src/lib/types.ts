@@ -12,7 +12,7 @@ export type Employee = {
   must_change_password: boolean; // temporary password from HR (0024)
 };
 
-// M1 office geofence: check-in is allowed within radius_m (+ GPS accuracy leeway) of any office.
+// M1 office geofence: check-in is allowed inside a square centred on the office, radius_m = half its side (0025), + GPS leeway.
 export type Office = { id: string; name: string; lat: number; lng: number; radius_m: number };
 
 // M7 org chart: the directory with reporting lines.

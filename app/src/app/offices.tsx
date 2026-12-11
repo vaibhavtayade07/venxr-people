@@ -10,8 +10,8 @@ import { errorMessage } from '../lib/supabase';
 import type { Office } from '../lib/types';
 import { colors, fonts, space, tints } from '../theme';
 
-// M1.1: the super-admin sets office locations and their check-in radius. RLS offices_write (0002) allows only
-// super_admin; the table's checks (0001) bound latitude, longitude and a 20–2000 m radius. No location is read
+// M1.1: the super-admin sets office locations and their square check-in area. RLS offices_write (0002) allows
+// only super_admin. The square is centred on the pin; radius_m stores half its side (0025), so the side is 40–4000 m. No location is read
 // here: the admin pastes a Google Maps share link (lib/mapsLink), or types the coordinates.
 export default function Offices() {
   const me = useMe();
@@ -23,7 +23,7 @@ export default function Offices() {
     <Screen refreshing={q.isRefetching} onRefresh={q.refetch} hero={<Hero underHeader eyebrow="Attendance" title="Office locations" />}>
       <Stack.Screen options={{ title: '' }} />
       <Body muted style={{ marginBottom: space.sm }}>
-        People can check in within the radius of any office (plus up to 50 m for GPS accuracy). Check-out works anywhere.
+        People can check in inside the square around any office (plus up to 50 m for GPS accuracy). Check-out works anywhere.
         {canEdit ? ' To set a location: in Google Maps open the office, tap Share, Copy link, and paste it below.' : ' Only the super-admin can change these.'}
       </Body>
       {q.isLoading ? <Loading /> : q.error ? <ErrorText>{errorMessage(q.error)}</ErrorText> : (
@@ -43,7 +43,7 @@ function OfficeCard({ office, canEdit, canDelete, onDone }: { office?: Office; c
   const [name, setName] = useState(office?.name ?? '');
   const [lat, setLat] = useState(office ? String(office.lat) : '');
   const [lng, setLng] = useState(office ? String(office.lng) : '');
-  const [radius, setRadius] = useState(String(office?.radius_m ?? 150));
+  const [side, setSide] = useState(String((office?.radius_m ?? 150) * 2));
   const [error, setError] = useState('');
   const [saved, setSaved] = useState(false);
   const [link, setLink] = useState('');
@@ -71,11 +71,12 @@ function OfficeCard({ office, canEdit, canDelete, onDone }: { office?: Office; c
   };
 
   const submit = () => {
-    const v = { name: name.trim(), lat: Number(lat), lng: Number(lng), radius_m: Math.round(Number(radius)) };
+    const sideM = Math.round(Number(side));
+    const v = { name: name.trim(), lat: Number(lat), lng: Number(lng), radius_m: Math.round(sideM / 2) };
     if (!v.name) return setError('Give the office a name.');
     if (!lat.trim() || !Number.isFinite(v.lat) || Math.abs(v.lat) > 90) return setError('Latitude must be a number between -90 and 90.');
     if (!lng.trim() || !Number.isFinite(v.lng) || Math.abs(v.lng) > 180) return setError('Longitude must be a number between -180 and 180.');
-    if (!Number.isFinite(v.radius_m) || v.radius_m < 20 || v.radius_m > 2000) return setError('Radius must be between 20 and 2000 metres.');
+    if (!Number.isFinite(sideM) || sideM < 40 || sideM > 4000) return setError('Square size must be between 40 and 4000 metres.');
     setError('');
     save.mutate({ id: office?.id, ...v }, {
       onSuccess: () => { setSaved(true); onDone?.(); },
@@ -92,7 +93,7 @@ function OfficeCard({ office, canEdit, canDelete, onDone }: { office?: Office; c
     return (
       <Card>
         <H2>{office.name}</H2>
-        <Body muted>{office.lat.toFixed(5)}, {office.lng.toFixed(5)} · radius {office.radius_m} m</Body>
+        <Body muted>{office.lat.toFixed(5)}, {office.lng.toFixed(5)} · square {office.radius_m * 2} × {office.radius_m * 2} m</Body>
       </Card>
     );
   }
@@ -106,7 +107,10 @@ function OfficeCard({ office, canEdit, canDelete, onDone }: { office?: Office; c
       <Body muted style={{ marginTop: space.sm, marginBottom: space.xs }}>Or type the coordinates:</Body>
       <Field label="Latitude (or paste “lat, lng”)" value={lat} onChangeText={onLat} keyboardType="numbers-and-punctuation" placeholder="18.56390" />
       <Field label="Longitude" value={lng} onChangeText={(v) => { setLng(v); setSaved(false); }} keyboardType="numbers-and-punctuation" placeholder="73.77830" />
-      <Field label="Check-in radius (metres, 20–2000)" value={radius} onChangeText={(v) => { setRadius(v); setSaved(false); }} keyboardType="number-pad" />
+      <Field label="Check-in square, side length (metres, 40–4000)" value={side} onChangeText={(v) => { setSide(v); setSaved(false); }} keyboardType="number-pad" />
+      <Body muted style={{ fontSize: 13, marginTop: -4, marginBottom: space.xs }}>
+        {Number(side) > 0 ? `A ${Math.round(Number(side))} × ${Math.round(Number(side))} m square, centred on the pin, edges north–south and east–west.` : ' '}
+      </Body>
       <ErrorText>{error}</ErrorText>
       {saved && <Body style={{ color: tints.success.fg, marginBottom: space.xs }}>Saved.</Body>}
       <View style={{ gap: space.xs }}>

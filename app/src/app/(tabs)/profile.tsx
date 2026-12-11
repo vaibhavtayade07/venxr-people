@@ -41,7 +41,7 @@ export default function MyProfile() {
         )}
         {(me.role === 'super_admin' || me.role === 'admin') && (
           <Row onPress={() => router.push('/offices')}>
-            <Body style={ui.rowLabel}>Office locations</Body><Body muted>{me.role === 'super_admin' ? 'Check-in radius' : 'View'}</Body>
+            <Body style={ui.rowLabel}>Office locations</Body><Body muted>{me.role === 'super_admin' ? 'Check-in area' : 'View'}</Body>
           </Row>
         )}
         {(me.role === 'super_admin' || me.role === 'admin') && (
