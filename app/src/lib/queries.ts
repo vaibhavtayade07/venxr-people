@@ -216,13 +216,17 @@ export function usePendingApprovals() {
   const me = useMe();
   return useQuery({
     queryKey: ['requests', 'approvals', me.id],
-    queryFn: () =>
-      unwrap<Request[]>(
+    // Leave the caller already gave the first of two approvals (0022) waits for someone else.
+    queryFn: async () =>
+      (await unwrap<Request[]>(
         supabase.from('requests').select(REQUEST_SELECT).eq('status', 'pending').neq('employee_id', me.id)
           .order('start_date'),
-      ),
+      )).filter((r) => r.first_approved_by !== me.id),
   });
 }
+
+// Mirrors long_leave_days() in 0022: leave longer than this needs two approvals unless HR approves.
+export const LONG_LEAVE_DAYS = 5;
 
 export function useTeamUpcoming() {
   const me = useMe();
@@ -850,7 +854,9 @@ export function useCreateClaim() {
   const me = useMe();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: async (v: { category: string; amount: number; spentOn: string; description: string; receipt: ReceiptPhoto | null }) => {
+    mutationFn: async (v: {
+      category: string; amount: number; spentOn: string; description: string; receipt: ReceiptPhoto | null; advanceId?: string | null;
+    }) => {
       let path: string | null = null;
       if (v.receipt) {
         const type = v.receipt.mimeType === 'image/png' ? 'image/png' : 'image/jpeg';
@@ -858,11 +864,34 @@ export function useCreateClaim() {
         const { error } = await supabase.storage.from('receipts').upload(path, await new File(v.receipt.uri).bytes(), { contentType: type });
         if (error) throw error;
       }
-      return unwrap<Expense>(supabase.rpc('create_claim', {
+      const e = await unwrap<Expense>(supabase.rpc('create_claim', {
         p_category: v.category, p_amount: v.amount, p_spent_on: v.spentOn, p_description: v.description, p_receipt_path: path,
       }));
+      // M5.7: put it against the open advance (checked by set_claim_advance; the claim stays if this fails).
+      return v.advanceId ? unwrap<Expense>(supabase.rpc('set_claim_advance', { p_claim: e.id, p_advance: v.advanceId })) : e;
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ['expenses'] }),
+  });
+}
+
+// ---------- M5.7: advances (0021) ----------
+
+// The caller's advance that claims can still go against: approved or paid, not settled.
+export function useOpenAdvance() {
+  const me = useMe();
+  return useQuery({
+    queryKey: ['expenses', 'open-advance', me.id],
+    queryFn: async () => (await unwrap<Expense[]>(
+      supabase.from('expenses').select(EXPENSE_SELECT).eq('employee_id', me.id).eq('kind', 'advance')
+        .in('status', ['approved', 'paid']).is('settled_at', null).limit(1)))[0] ?? null,
+  });
+}
+
+export function useAdvanceClaims(advanceId: string | null) {
+  return useQuery({
+    queryKey: ['expenses', 'against', advanceId],
+    enabled: Boolean(advanceId),
+    queryFn: () => unwrap<Expense[]>(supabase.from('expenses').select(EXPENSE_SELECT).eq('advance_id', advanceId!).order('created_at')),
   });
 }
 
@@ -877,6 +906,10 @@ function useExpenseMutation<V>(fn: (v: V) => PromiseLike<{ data: unknown; error:
 export const useDecideClaim = () =>
   useExpenseMutation((v: { id: string; approve: boolean; note: string }) =>
     supabase.rpc('decide_claim', { p_id: v.id, p_approve: v.approve, p_note: v.note }));
+export const useRequestAdvance = () =>
+  useRpcMutation<{ category: string; amount: number; description: string }, Expense>((v) =>
+    supabase.rpc('request_advance', { p_category: v.category, p_amount: v.amount, p_description: v.description }), ['expenses']);
+export const useSettleAdvance = () => useExpenseMutation((id: string) => supabase.rpc('settle_advance', { p_id: id }));
 export const usePayClaims = () => useExpenseMutation((ids: string[]) => supabase.rpc('pay_claims', { p_ids: ids }));
 export const useSendBackClaim = () =>
   useExpenseMutation((v: { id: string; note: string }) => supabase.rpc('send_back_claim', { p_id: v.id, p_note: v.note }));

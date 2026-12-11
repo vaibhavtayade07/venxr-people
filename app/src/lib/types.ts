@@ -53,6 +53,7 @@ export type Request = {
   start_date: string; end_date: string; day_part: DayPart; days: number; reason: string;
   status: ReqStatus; approver_id: string | null; decided_by: string | null; decided_at: string | null;
   decision_note: string | null; created_at: string;
+  first_approved_by: string | null; first_approved_at: string | null; // long leave, first of two approvals (0022)
   employee?: Pick<Employee, 'full_name' | 'department'>;
   leave_type?: Pick<LeaveType, 'name'> & Partial<Pick<LeaveType, 'pool' | 'is_private'>> | null;
 };
@@ -92,6 +93,8 @@ export type Expense = {
   id: string; ref: number; employee_id: string; category: string; amount: number; spent_on: string; description: string;
   receipt_path: string | null; status: ExpenseStatus; approver_id: string | null; decided_by: string | null;
   decided_at: string | null; reject_reason: string | null; paid_by: string | null; paid_at: string | null; created_at: string;
+  kind: 'claim' | 'advance'; advance_id: string | null; // 0021: claims filed against an advance
+  settled_at: string | null; settle_balance: number | null; // advance − its claims; > 0 the employee returns it
   employee?: Pick<Employee, 'full_name' | 'department'>;
   approver?: Pick<Employee, 'full_name'> | null;
   decider?: Pick<Employee, 'full_name'> | null;

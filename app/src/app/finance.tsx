@@ -46,7 +46,7 @@ export default function FinanceDesk() {
   const rows = (q.data ?? []).filter((e) => e.employee_id !== me.id);   // your own claims go to your manager
   const inMonth = (e: Expense) => e.spent_on >= from && e.spent_on <= to;
   const lists = useMemo(() => ({
-    pay: rows.filter((e) => e.status === 'approved'),
+    pay: rows.filter((e) => e.status === 'approved' && !e.advance_id), // claims against an advance are covered when it is settled
     managers: rows.filter((e) => e.status === 'submitted'),
     paid: rows.filter((e) => e.status === 'paid' && inMonth(e)),
     rejected: rows.filter((e) => e.status === 'rejected' && inMonth(e)),
@@ -175,7 +175,7 @@ function PayCard({ e, on, toggle, onPay, paying }: {
         <View style={st.avatar}><Text style={st.avatarText}>{initials(e.employee?.full_name ?? '')}</Text></View>
         <View style={{ flex: 1 }}>
           <Text style={st.name}>{e.employee?.full_name}</Text>
-          <Text style={st.sub}>{e.category} · {dateLabel(e.spent_on)} · {expenseRef(e)}</Text>
+          <Text style={st.sub}>{e.kind === 'advance' ? 'Advance · ' : ''}{e.category} · {dateLabel(e.spent_on)} · {expenseRef(e)}</Text>
         </View>
         <Text style={st.amount}>{inr(e.amount)}</Text>
       </View>

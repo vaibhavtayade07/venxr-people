@@ -37,6 +37,11 @@ declare
   qid   uuid;
   yr    int;
   before numeric;
+  adv   uuid;
+  c1    uuid;
+  c2    uuid;
+  ltl   uuid;
+  s6    date;
   lt    uuid := (select id from leave_types where name = 'T Casual');
   nextmon date := ist_today() + (8 - extract(isodow from ist_today())::int);  -- next Monday
   r requests;
@@ -982,7 +987,70 @@ begin
          'carried days add to next year';
   reset role;
 
-  -- 0022: Google sign-in only for active @venxr.tech employees.
+  -- 62. advances (0021): ask, approve, pay; claims go against it; settling pays them and records the balance
+  update expenses set settled_at = now() where employee_id = dev and kind = 'advance'; -- no open advance from earlier tests
+  perform pg_temp.login(dev);
+  adv := (request_advance('Travel', 3000, 'T client trip')).id;
+  begin
+    perform request_advance('Travel', 100, 'T second');
+    raise exception 'FAIL: second open advance';
+  exception when others then
+    assert sqlerrm = 'Settle your open advance before asking for another', 'second advance: ' || sqlerrm;
+  end;
+  perform pg_temp.login(lead);
+  perform decide_claim(adv, true);
+  assert pay_claims(array[adv]) = 1, 'advance paid';
+  perform pg_temp.login(dev);
+  c1 := (create_claim('Travel', 1000, ist_today(), 'T train')).id;
+  c2 := (create_claim('Travel', 500, ist_today(), 'T taxi')).id;
+  perform set_claim_advance(c1, adv);
+  perform set_claim_advance(c2, adv);
+  perform pg_temp.login(lead);
+  perform decide_claim(c1, true);
+  assert pay_claims(array[c1]) = 0, 'claims against an advance are not paid on their own';
+  begin
+    perform settle_advance(adv);
+    raise exception 'FAIL: settled with an undecided claim';
+  exception when others then
+    assert sqlerrm = 'Decide the claims against this advance first', 'undecided claim: ' || sqlerrm;
+  end;
+  perform decide_claim(c2, true);
+  perform pg_temp.login(dev);
+  begin
+    perform settle_advance(adv);
+    raise exception 'FAIL: employee settled own advance';
+  exception when others then
+    assert sqlerrm = 'Only the claimant''s manager can settle it', 'own settle: ' || sqlerrm;
+  end;
+  perform pg_temp.login(lead);
+  assert (settle_advance(adv)).settle_balance = 1500, 'balance = advance - claims';
+  assert (select count(*) from expenses where advance_id = adv and status = 'paid') = 2, 'claims settled as paid';
+  assert exists (select 1 from notifications where employee_id = dev and title = 'Advance settled'), 'employee told';
+  reset role;
+
+  -- 63. long leave (0022): over 5 days a manager's approval is the first of two; the next level makes it final
+  insert into leave_types (name, yearly_quota) values ('T Long', 20) returning id into ltl;
+  s6 := make_date(yr + 1, 6, 1) + ((8 - extract(isodow from make_date(yr + 1, 6, 1))::int) % 7); -- first Monday of next June
+  perform pg_temp.login(dev);
+  r := create_request('leave', s6, s6 + 7, 'full', ltl, 'T long trip'); -- Mon to next Mon: 6 working days
+  assert r.days = 6, 'six working days: ' || r.days;
+  perform pg_temp.login(lead);
+  r := decide_request(r.id, true);
+  assert r.status = 'pending' and r.first_approved_by = lead, 'manager approval is the first of two';
+  assert exists (select 1 from notifications where employee_id = ceo and title = 'Second approval needed'), 'next level asked';
+  begin
+    perform decide_request(r.id, true);
+    raise exception 'FAIL: same manager approved twice';
+  exception when others then
+    assert sqlerrm = 'You already approved this. It needs a second approval', 'twice: ' || sqlerrm;
+  end;
+  perform pg_temp.login(ceo);
+  r := decide_request(r.id, true);
+  assert r.status = 'approved', 'second approval makes it final';
+  assert (select used from leave_balances where employee_id = dev and leave_type_id = ltl and year = yr + 1) = 6, 'balance used once';
+  reset role;
+
+  -- 0023: Google sign-in only for active @venxr.tech employees.
   insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000a9', 't-g@venxr.tech');
   insert into employees (id, email, full_name) values ('00000000-0000-0000-0000-0000000000a9', 't-g@venxr.tech', 'T Google');
   insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)

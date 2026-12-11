@@ -5,9 +5,10 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { limitNote } from '../../components/ExpenseBits';
 import { Body, Button, Chip, Empty, ErrorText, Field, Hero, Loading, Screen, Segmented } from '../../components/ui';
 import { dateLabel, inr, initials, rangeLabel, timeIst } from '../../lib/format';
+import { useMe } from '../../lib/auth';
 import {
-  useBalances, useDecideClaim, useDecideRegularisation, useDecideRequest, useExpenseCategories, usePendingApprovals,
-  usePendingExpenses, usePendingRegularisations, useWfhUsedFor,
+  LONG_LEAVE_DAYS, useBalances, useDecideClaim, useDecideRegularisation, useDecideRequest, useEmployee, useExpenseCategories,
+  usePendingApprovals, usePendingExpenses, usePendingRegularisations, useWfhUsedFor,
 } from '../../lib/queries';
 import { errorMessage } from '../../lib/supabase';
 import type { Expense, Regularisation, Request } from '../../lib/types';
@@ -113,9 +114,24 @@ function RequestCard({ r }: { r: Request }) {
   return (
     <Shell name={r.employee?.full_name ?? ''} when={when} chip={chip} employeeId={r.employee_id} pending={decide.isPending}
       reason={isPrivate ? <Body muted>Private by policy. No reason is shared.</Body> : <Body>{r.reason}</Body>}
-      extra={r.kind === 'wfh' ? <WfhLine r={r} /> : r.leave_type_id ? <PoolLine r={r} isPrivate={isPrivate} /> : null}
+      extra={<>
+        {r.kind === 'wfh' ? <WfhLine r={r} /> : r.leave_type_id ? <PoolLine r={r} isPrivate={isPrivate} /> : null}
+        {r.kind === 'leave' && <TwoStepLine r={r} />}
+      </>}
       onDecide={async (approve, note) => { await decide.mutateAsync({ id: r.id, approve, note }); }} />
   );
+}
+
+// M2.6 (0022): long leave needs a second approval unless HR approves.
+function TwoStepLine({ r }: { r: Request }) {
+  const me = useMe();
+  const first = useEmployee(r.first_approved_by);
+  const hr = me.role === 'admin' || me.role === 'super_admin';
+  if (r.first_approved_by) {
+    return <Body muted style={{ marginTop: 6 }}>First approval by {first.data?.full_name ?? '…'}. Yours makes it final.</Body>;
+  }
+  if (Number(r.days) <= LONG_LEAVE_DAYS || hr) return null;
+  return <Body muted style={{ marginTop: 6 }}>Over {LONG_LEAVE_DAYS} days: after you approve, it goes up one level for a second approval.</Body>;
 }
 
 // Balance after approval: pending days are already counted in `available`.
@@ -145,7 +161,7 @@ function ExpenseCard({ e }: { e: Expense }) {
   const note = limitNote(Number(e.amount), useExpenseCategories().data?.find((c) => c.name === e.category));
   return (
     <Shell name={e.employee?.full_name ?? ''} employeeId={e.employee_id} pending={decide.isPending}
-      when={`${e.category} · ${dateLabel(e.spent_on)}`}
+      when={`${e.kind === 'advance' ? 'Advance · ' : ''}${e.category} · ${dateLabel(e.spent_on)}`}
       chip={<Text style={st.extraN}>{inr(e.amount)}</Text>}
       reason={
         <>
