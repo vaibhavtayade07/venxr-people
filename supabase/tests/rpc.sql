@@ -112,12 +112,12 @@ begin
   select * into a from check_in(18.521659, 73.858028, 10, false);
   assert a.mode = 'office' and a.check_out_at is null, 'check-in inside';
 
-  -- 7. second check-in same day refused
+  -- 7. second check-in refused while a session is open (0027)
   begin
     perform check_in(18.5204, 73.8567, 10, false);
     raise exception 'FAIL: double check-in';
   exception when others then
-    assert sqlerrm = 'Already checked in today', sqlerrm;
+    assert sqlerrm = 'You are already checked in', sqlerrm;
   end;
 
   -- 7b. auto check-out (0026): needs consent v2; inside resets the timer; 5 min outside closes the day
@@ -150,6 +150,19 @@ begin
   -- 8. check-out anywhere
   select * into a from check_out(19.0, 72.8);
   assert a.check_out_at is not null, 'check-out';
+
+  -- 8b. check in again after a check-out (0027): a new session, never late, one open at a time
+  select * into a from check_in(18.5204, 73.8567, 10, false);
+  assert a.check_out_at is null and a.late_minutes = 0, 'second session open and not late';
+  assert (select count(*) from attendance where employee_id = dev and work_date = ist_today()) = 2, 'two sessions today';
+  begin
+    perform check_in(18.5204, 73.8567, 10, false);
+    raise exception 'FAIL: two open sessions';
+  exception when others then
+    assert sqlerrm = 'You are already checked in', sqlerrm;
+  end;
+  select * into a from check_out(18.5204, 73.8567);
+  assert a.check_out_at is not null, 'second check-out';
 
   -- 9. dev cannot write attendance directly (RLS, no write policy)
   set local role authenticated;
@@ -222,7 +235,7 @@ begin
 
   -- 14. team_attendance scope: lead sees dev only; dev sees nobody; ceo (admin) sees all
   perform pg_temp.login(lead);
-  assert (select count(*) from team_attendance(null)) = 1, 'lead sees 1 report';
+  assert (select count(*) from team_attendance(null)) = 1, 'lead sees 1 report (two sessions, one row)';
   assert (select status from team_attendance(null)) = 'checked_out', 'dev checked out';
   perform pg_temp.login(dev);
   assert (select count(*) from team_attendance(null)) = 0, 'employee sees no team';
