@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { ChevronLeft, ChevronRight } from 'lucide-react-native';
+import { Cake, ChevronLeft, ChevronRight } from 'lucide-react-native';
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
@@ -37,7 +37,7 @@ export function HomeCalendar({ team = false }: { team?: boolean }) {
   const holidayDays = new Set((holidays.data ?? []).map((h) => h.day));
   const attendance = useAttendanceRange(first, last);
   const birthdayQ = useBirthdaysInMonth(month.slice(5));
-  const birthdays = team ? undefined : birthdayQ;
+  const birthdays = birthdayQ; // everyone's, on Home and the team calendar
   const worked = new Map(team ? [] : (attendance.data ?? []).map((a) => [a.work_date, a]));
   const out = new Map<string, number>(); // team: people on leave or WFH per day
 
@@ -124,7 +124,7 @@ export function HomeCalendar({ team = false }: { team?: boolean }) {
                 <View style={st.dots}>
                   {team && (out.get(d) ?? 0) > 1 && <Text style={st.outN}>{out.get(d)}</Text>}
                   {inColor && <View style={[st.mini, { backgroundColor: inColor }]} />}
-                  {bdays.has(d) && <View style={[st.mini, { backgroundColor: colors.peach }]} />}
+                  {bdays.has(d) && <Cake color={colors.peach} size={11} strokeWidth={2.5} />}
                 </View>
               </View>
             );
@@ -142,7 +142,7 @@ export function HomeCalendar({ team = false }: { team?: boolean }) {
             {[...worked.values()].some((a) => a.mode !== 'wfh') && <Legend color={colors.emerald} text="In office" />}
             {[...worked.values()].some((a) => a.mode === 'wfh') && <Legend color={colors.sky} text="Worked from home" />}
             {[...worked.values()].some((a) => a.auto_closed && !a.regularised) && <Legend color={colors.amber} text="Missed check-out" />}
-            {bdays.size > 0 && <Legend color={colors.peach} text="Birthday" />}
+            {bdays.size > 0 && <Legend color={colors.peach} text="Birthday" cake />}
             {items.some((i) => i.pending) && (
               <View style={st.legendItem}>
                 <View style={[st.dot, st.dotPending]} />
@@ -158,7 +158,9 @@ export function HomeCalendar({ team = false }: { team?: boolean }) {
           items.map((it) => {
             const row = (
               <>
-                <View style={[st.dot, { backgroundColor: dotColor(it.kind) }]} />
+                {it.kind === 'birthday'
+                  ? <Cake color={colors.peach} size={14} strokeWidth={2.5} />
+                  : <View style={[st.dot, { backgroundColor: dotColor(it.kind) }]} />}
                 <Text style={st.when}>{rangeLabel(it.start, it.end)}</Text>
                 <Text style={st.what} numberOfLines={1}>{it.title}{it.pending ? ' · Pending' : ''}</Text>
               </>
@@ -175,10 +177,10 @@ export function HomeCalendar({ team = false }: { team?: boolean }) {
   );
 }
 
-function Legend({ color, text }: { color: string; text: string }) {
+function Legend({ color, text, cake }: { color: string; text: string; cake?: boolean }) {
   return (
     <View style={st.legendItem}>
-      <View style={[st.dot, { backgroundColor: color }]} />
+      {cake ? <Cake color={color} size={13} strokeWidth={2.5} /> : <View style={[st.dot, { backgroundColor: color }]} />}
       <Text style={st.legendText}>{text}</Text>
     </View>
   );
@@ -198,7 +200,7 @@ const st = StyleSheet.create({
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   legendText: { fontFamily: fonts.body, fontSize: 12, color: colors.body2 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  dots: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 10, marginTop: 1 },
+  dots: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 12, marginTop: 1 },
   mini: { width: 5, height: 5, borderRadius: 3 },
   outN: { fontFamily: fonts.strong, fontSize: 9, lineHeight: 10, color: colors.body2 },
   dotPending: { backgroundColor: 'transparent', borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.body2 },
