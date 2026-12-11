@@ -1,7 +1,7 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { Droplet, Info, Laptop } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { DateField } from '../../components/DateField';
 import { PoolBar } from '../../components/PoolBar';
@@ -54,6 +54,7 @@ export default function NewRequest() {
   const [end, setEnd] = useState(today);
   const [dayPart, setDayPart] = useState<DayPart>('full');
   const [reason, setReason] = useState('');
+  const [repeat, setRepeat] = useState<'1' | '4' | '8'>('1'); // M3.6: regular WFH on the same weekday for N weeks
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
@@ -61,6 +62,10 @@ export default function NewRequest() {
   }, [types.data, leaveTypeId]);
 
   const single = start === end;
+  const weeks = kind === 'wfh' && single ? Number(repeat) : 1;
+  // The same weekday each week, skipping holidays.
+  const series = Array.from({ length: weeks }, (_, i) => addDays(start, 7 * i)).filter((d) => !skip.includes(d));
+  const weekday = new Date(`${start}T00:00:00Z`).toLocaleDateString('en-IN', { weekday: 'long', timeZone: 'UTC' });
   const days = kind === 'menstrual' ? weekdays(start, start, skip)
     : !single || dayPart === 'full' ? weekdays(start, end, skip) : weekdays(start, end, skip) > 0 ? 0.5 : 0;
   const isLeave = kind === 'leave';
@@ -81,6 +86,7 @@ export default function NewRequest() {
     }
     if (!isPrivate && !reason.trim()) return setError('Please add a reason.');
     if (isLeave && !leaveTypeId) return setError('Please choose a leave type.');
+    if (weeks > 1) return submitSeries();
     try {
       const r = await create.mutateAsync({
         kind, start, end, dayPart: single ? dayPart : 'full', leaveTypeId: isLeave ? leaveTypeId : null,
@@ -90,6 +96,24 @@ export default function NewRequest() {
     } catch (e) {
       setError(errorMessage(e));
     }
+  }
+
+  // One request per date, each checked by the server (monthly WFH limit, overlaps); failures are listed, not fatal.
+  async function submitSeries() {
+    const failed: string[] = [];
+    for (const d of series) {
+      try {
+        await create.mutateAsync({ kind: 'wfh', start: d, end: d, dayPart, leaveTypeId: null, reason: reason.trim() });
+      } catch (e) {
+        failed.push(`${d.slice(8)}/${d.slice(5, 7)}: ${errorMessage(e)}`);
+      }
+    }
+    const sent = series.length - failed.length;
+    Alert.alert(
+      sent ? `Requested ${sent} ${weekday}${sent === 1 ? '' : 's'}` : 'No WFH requested',
+      failed.length ? `Not requested:\n${failed.join('\n')}` : 'Each one goes to your manager for approval.',
+      [{ text: 'OK', onPress: () => sent && router.back() }],
+    );
   }
 
   const left = (limit: number, used: number | null | undefined) => Math.max(0, limit - Number(used ?? 0));
@@ -176,6 +200,14 @@ export default function NewRequest() {
               onChange={(v) => { setStart(v); if (end < v) setEnd(v); }} />
             <DateField label="To" value={end} minimumDate={start} onChange={setEnd} />
           </View>
+          {kind === 'wfh' && single && (
+            <>
+              <Label>Repeat every {weekday}</Label>
+              <Segmented value={repeat} onChange={setRepeat} options={[
+                { value: '1', label: 'Just once' }, { value: '4', label: '4 weeks' }, { value: '8', label: '8 weeks' },
+              ]} />
+            </>
+          )}
           {!isPrivate && (
             <Field label="Reason" value={reason} onChangeText={setReason} multiline maxLength={500} placeholder="A short note for your manager" />
           )}
@@ -183,7 +215,9 @@ export default function NewRequest() {
       )}
 
       <Card style={st.summary}>
-        <Body muted>{days === 0 ? 'Selected dates are only weekends or holidays.' : `${fmt(days)} working day${days === 1 ? '' : 's'}`}</Body>
+        <Body muted>{days === 0 ? 'Selected dates are only weekends or holidays.'
+          : weeks > 1 ? `${series.length} requests: every ${weekday} for ${weeks} weeks, holidays skipped`
+          : `${fmt(days)} working day${days === 1 ? '' : 's'}`}</Body>
         <Body muted style={{ fontSize: 12 }}>Weekends & holidays not counted</Body>
       </Card>
 
@@ -199,7 +233,7 @@ export default function NewRequest() {
         </Card>
       )}
 
-      {days > 0 && (isLeave ? bucket : kind === 'wfh' && wfh.data) && (
+      {days > 0 && weeks === 1 && (isLeave ? bucket : kind === 'wfh' && wfh.data) && (
         <View style={st.after}>
           <Text style={st.afterLabel}>After this request</Text>
           <Text style={st.afterN}>
@@ -211,7 +245,7 @@ export default function NewRequest() {
       )}
       <ErrorText>{error}</ErrorText>
       <Button
-        label={kind === 'menstrual' ? 'Mark menstrual WFH' : isLeave ? 'Send for approval' : 'Request WFH'}
+        label={kind === 'menstrual' ? 'Mark menstrual WFH' : isLeave ? 'Send for approval' : weeks > 1 ? `Request ${series.length} WFH days` : 'Request WFH'}
         onPress={submit}
         loading={kind === 'menstrual' ? menstrual.isPending : create.isPending}
         disabled={days === 0}
