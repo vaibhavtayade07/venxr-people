@@ -40,7 +40,7 @@ export function WeekStrip({ rows }: { rows: Attendance[] }) {
           const day = addDays(monday, i);
           const isToday = day === today;
           const future = day > today;
-          const a = rows.find((r) => r.work_date === day);
+          const a = rows.filter((r) => r.work_date === day).pop(); // latest session: only it can be a missed check-out
           const dot = dotFor(a, onLeave(reqs.data, day), Boolean(holidays.data?.some((h) => h.day === day)));
           return (
             <View key={day} style={[st.day, isToday && st.dayToday, future && st.dayFuture]}
@@ -79,7 +79,7 @@ export function useStreak(rows: Attendance[]): number {
   let n = 0;
   for (let i = 0; i < 45; i++, day = addDays(day, -1)) {
     if (isoDow(day) > 5 || holidays.data?.some((h) => h.day === day) || onLeave(reqs.data, day)) continue;
-    const a = rows.find((r) => r.work_date === day);
+    const a = rows.find((r) => r.work_date === day); // first session (rows are in check-in order): only it can be late
     if (!a || a.late_minutes > 0) break;
     n++;
   }

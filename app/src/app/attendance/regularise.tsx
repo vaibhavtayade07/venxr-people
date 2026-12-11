@@ -20,7 +20,7 @@ export default function Regularise() {
   const [open, setOpen] = useState(false);
   const [reason, setReason] = useState('');
   const [error, setError] = useState<string | null>(null);
-  const a = q.data?.[0];
+  const a = q.data?.find((x) => x.auto_closed) ?? q.data?.[0]; // the day's auto-closed session (0027)
 
   async function submit() {
     setError(null);

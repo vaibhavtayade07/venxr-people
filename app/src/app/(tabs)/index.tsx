@@ -61,7 +61,9 @@ export default function Home() {
   const [locating, setLocating] = useState(false);
   const [error, setError] = useState<{ text: string; settings?: boolean } | null>(null);
 
-  const att = today.data;
+  const sessions = today.data; // today's sessions, oldest first (0027); undefined while loading or offline
+  const att = sessions && (sessions[sessions.length - 1] ?? null); // the latest session
+  const first = sessions?.[0];
   const recent = useRecentAttendance();
   const recentRows = recent.data ?? [];
   const streak = useStreak(recentRows);
@@ -95,7 +97,7 @@ export default function Home() {
   }
 
   function onCheckOut() {
-    Alert.alert('Check out?', 'This ends your working time for today.', [
+    Alert.alert('Check out?', 'You can check in again later today.', [
       { text: 'Cancel', style: 'cancel' },
       {
         text: 'Check out',
@@ -113,7 +115,7 @@ export default function Home() {
 
   const refreshing = today.isRefetching || wfh.isRefetching;
   const onRefresh = () => { today.refetch(); wfh.refetch(); consent.refetch(); notes.refetch(); recent.refetch(); };
-  const worked = att ? minutesBetween(att.check_in_at, att.check_out_at, now) : 0;
+  const worked = (sessions ?? []).reduce((m, x) => m + minutesBetween(x.check_in_at, x.check_out_at, now), 0);
 
   const hero = (
     <Hero overlap>
@@ -156,15 +158,20 @@ export default function Home() {
                 <Text style={st.ringL}>of 9:00 hrs</Text>
               </Ring>
               <View style={st.facts}>
-                {att ? (
+                {att && first ? (
                   <>
                     <Fact icon={Clock}>
-                      In at {timeIst(att.check_in_at)} · {att.late_minutes > 0 ? `${att.late_minutes} min late` : 'on time'}
+                      In at {timeIst(first.check_in_at)} · {first.late_minutes > 0 ? `${first.late_minutes} min late` : 'on time'}
                       {att.check_out_at ? ` · out ${timeIst(att.check_out_at)}` : ''}
                     </Fact>
+                    {sessions!.length > 1 && (
+                      <Fact icon={Clock}>
+                        {sessions!.map((x) => `${timeIst(x.check_in_at)}–${x.check_out_at ? timeIst(x.check_out_at) : 'now'}`).join(', ')}
+                      </Fact>
+                    )}
                     <Fact icon={att.mode === 'wfh' ? Laptop : MapPin}>{att.mode === 'wfh' ? 'Working from home' : 'Inside the Venxr office'}</Fact>
                     {att.auto_closed && <Fact icon={Clock} warn>Auto checked-out — missed punch</Fact>}
-                    {att.geo_closed && <Fact icon={MapPin} warn>Auto checked-out — left the office</Fact>}
+                    {att.geo_closed && <Fact icon={MapPin} warn>Auto checked-out — left the office. Check in again when you are back.</Fact>}
                     {streak >= 2 && <Fact icon={Flame} warn>{streak}-day on-time streak</Fact>}
                   </>
                 ) : (
@@ -177,16 +184,15 @@ export default function Home() {
 
             <WeekStrip rows={recentRows} />
 
-            {!att && (
-              <Button big label={locating ? 'Getting location…' : 'Check in'} onPress={onCheckIn} loading={busy && !locating} disabled={busy} />
+            {(!att || att.check_out_at) && (
+              <Button big label={locating ? 'Getting location…' : att ? 'Check in again' : 'Check in'} onPress={onCheckIn} loading={busy && !locating} disabled={busy} />
             )}
             {att && !att.check_out_at && (
               <Button big label={locating ? 'Getting location…' : 'Check out'} onPress={onCheckOut} loading={busy && !locating} disabled={busy} />
             )}
-            {att?.check_out_at && <Body style={{ textAlign: 'center' }}>Done for today. See you tomorrow!</Body>}
             {error && <ErrorText>{error.text}</ErrorText>}
             {error?.settings && <Button label="Open settings" variant="secondary" onPress={openSettings} />}
-            {!att?.check_out_at && <Body muted style={st.foot}>Location is read only when you check in or out.</Body>}
+            <Body muted style={st.foot}>Location is read when you check in or out, and while you are checked in at the office.</Body>
           </>
         )}
       </View>

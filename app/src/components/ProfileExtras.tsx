@@ -26,16 +26,20 @@ function Stat({ n, label, tint }: { n: string; label: string; tint: keyof typeof
 export function MonthStats({ employeeId }: { employeeId: string }) {
   const today = todayIst();
   const rows = useAttendanceRange(`${today.slice(0, 7)}-01`, today, employeeId).data ?? [];
-  const closed = rows.filter((a) => a.check_out_at && !a.auto_closed);
+  // A day can have many sessions (0027): count days, and average a day's summed time.
+  const days = new Map<string, typeof rows>();
+  for (const a of rows) days.set(a.work_date, [...(days.get(a.work_date) ?? []), a]);
+  const dayList = [...days.values()];
+  const closed = dayList.filter((d) => d.every((a) => a.check_out_at && !a.auto_closed));
   const avg = closed.length
-    ? closed.reduce((s, a) => s + (new Date(a.check_out_at!).getTime() - new Date(a.check_in_at).getTime()) / 60000, 0) / closed.length
+    ? closed.reduce((s, d) => s + d.reduce((m, a) => m + (new Date(a.check_out_at!).getTime() - new Date(a.check_in_at).getTime()) / 60000, 0), 0) / closed.length
     : 0;
   return (
     <>
       <Section title="This month" />
       <View style={st.stats}>
-        <Stat n={String(rows.filter((a) => a.mode === 'office').length)} label="Days in office" tint="success" />
-        <Stat n={String(rows.filter((a) => a.mode === 'wfh').length)} label="WFH days" tint="info" />
+        <Stat n={String(dayList.filter((d) => d.some((a) => a.mode === 'office')).length)} label="Days in office" tint="success" />
+        <Stat n={String(dayList.filter((d) => d.some((a) => a.mode === 'wfh')).length)} label="WFH days" tint="info" />
         <Stat n={closed.length ? hm(avg) : '–'} label="Avg hrs / day" tint="leave" />
       </View>
     </>

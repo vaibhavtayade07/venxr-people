@@ -25,8 +25,9 @@ export function useTodayAttendance() {
   return useQuery({
     queryKey: ['attendance', 'today', me.id],
     queryFn: () =>
-      unwrap<Attendance | null>(
-        supabase.from('attendance').select('*').eq('employee_id', me.id).eq('work_date', todayIst()).maybeSingle(),
+      // A day can have many sessions (0027), oldest first.
+      unwrap<Attendance[]>(
+        supabase.from('attendance').select('*').eq('employee_id', me.id).eq('work_date', todayIst()).order('check_in_at'),
       ),
   });
 }
@@ -87,7 +88,7 @@ export function useAttendanceRange(from: string, to: string, employeeId?: string
     queryKey: ['attendance', 'range', who, from, to],
     queryFn: () =>
       unwrap<Attendance[]>(
-        supabase.from('attendance').select('*').eq('employee_id', who).gte('work_date', from).lte('work_date', to).order('work_date'),
+        supabase.from('attendance').select('*').eq('employee_id', who).gte('work_date', from).lte('work_date', to).order('check_in_at'),
       ),
   });
 }
