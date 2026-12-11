@@ -1,5 +1,3 @@
-import { File, Paths } from 'expo-file-system';
-import * as Sharing from 'expo-sharing';
 import { useState } from 'react';
 import { View } from 'react-native';
 
@@ -7,6 +5,7 @@ import { DateField } from '../../components/DateField';
 import { Body, Button, Card, Empty, ErrorText, Loading, Row, Screen, StatusChip } from '../../components/ui';
 import { hmm, timeIst, todayIst } from '../../lib/format';
 import { useTeamAttendance } from '../../lib/queries';
+import { saveCsv } from '../../lib/saveCsv';
 import { errorMessage } from '../../lib/supabase';
 import type { TeamRow } from '../../lib/types';
 import { colors } from '../../theme';
@@ -35,10 +34,7 @@ export default function TeamAttendance() {
     setError(null);
     setSharing(true);
     try {
-      const file = new File(Paths.cache, `venxr-attendance-${day}.csv`);
-      file.create({ overwrite: true });
-      await file.write(toCsv(day, q.data));
-      await Sharing.shareAsync(file.uri, { mimeType: 'text/csv', dialogTitle: 'Export attendance' });
+      await saveCsv(`venxr-attendance-${day}.csv`, toCsv(day, q.data), 'Export attendance');
     } catch (e) {
       setError(errorMessage(e));
     } finally {
@@ -50,7 +46,7 @@ export default function TeamAttendance() {
     <Screen refreshing={q.isRefetching} onRefresh={q.refetch}>
       <Card>
         <DateField label="Day" value={day} onChange={setDay} />
-        <Button label="Export CSV" variant="secondary" onPress={exportCsv} loading={sharing} disabled={!q.data?.length} />
+        <Button label="Download CSV" variant="secondary" onPress={exportCsv} loading={sharing} disabled={!q.data?.length} />
         <ErrorText>{error}</ErrorText>
       </Card>
       <Card>

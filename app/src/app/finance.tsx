@@ -1,5 +1,3 @@
-import { File, Paths } from 'expo-file-system';
-import * as Sharing from 'expo-sharing';
 import { ChevronLeft, ChevronRight, Square, SquareCheck } from 'lucide-react-native';
 import { useMemo, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
@@ -9,6 +7,7 @@ import { Body, Button, Empty, ErrorText, Field, Loading, Screen, Segmented, s as
 import { isManagerOrAdmin, useMe } from '../lib/auth';
 import { dateLabel, inr, todayIst } from '../lib/format';
 import { useFinanceExpenses, useHasReports, usePayClaims, useSendBackClaim } from '../lib/queries';
+import { saveCsv } from '../lib/saveCsv';
 import { errorMessage } from '../lib/supabase';
 import type { Expense } from '../lib/types';
 import { colors, fonts, radius, space, tints } from '../theme';
@@ -72,10 +71,7 @@ export default function FinanceDesk() {
       const head = ['Claim', 'Employee', 'Department', 'Category', 'Amount', 'Date spent', 'Status', 'Decided by', 'Paid on', 'Receipt', 'Description'];
       const body = month.map((e) => [expenseRef(e), e.employee?.full_name, e.employee?.department, e.category, Number(e.amount).toFixed(2),
         e.spent_on, e.status, e.decider?.full_name, e.paid_at?.slice(0, 10), e.receipt_path ? 'yes' : 'no', e.description].map(csvCell).join(','));
-      const file = new File(Paths.cache, `venxr-expenses-${ym}.csv`);
-      file.create({ overwrite: true });
-      await file.write([head.join(','), ...body].join('\n'));
-      await Sharing.shareAsync(file.uri, { mimeType: 'text/csv', dialogTitle: 'Export expenses' });
+      await saveCsv(`venxr-expenses-${ym}.csv`, [head.join(','), ...body].join('\n'), 'Export expenses');
     } catch (x) {
       setError(errorMessage(x));
     }
