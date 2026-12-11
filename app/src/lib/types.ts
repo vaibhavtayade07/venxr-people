@@ -11,6 +11,9 @@ export type Employee = {
   birthday: string | null; // 'MM-DD' (0006), optional
 };
 
+// M1 office geofence: check-in is allowed within radius_m (+ GPS accuracy leeway) of any office.
+export type Office = { id: string; name: string; lat: number; lng: number; radius_m: number };
+
 // M7 org chart: the directory with reporting lines.
 export type OrgPerson = Pick<Employee, 'id' | 'full_name' | 'designation' | 'department' | 'manager_id' | 'role'>;
 

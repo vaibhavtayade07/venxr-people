@@ -30,6 +30,11 @@ export default function MyProfile() {
         <Row onPress={() => router.push('/holidays')}>
           <Body style={ui.rowLabel}>Company holidays</Body><Body muted>View</Body>
         </Row>
+        {(me.role === 'super_admin' || me.role === 'admin') && (
+          <Row onPress={() => router.push('/offices')}>
+            <Body style={ui.rowLabel}>Office locations</Body><Body muted>{me.role === 'super_admin' ? 'Check-in radius' : 'View'}</Body>
+          </Row>
+        )}
         <Row onPress={() => router.push('/org')}>
           <Body style={ui.rowLabel}>Org chart</Body><Body muted>Who reports to whom</Body>
         </Row>

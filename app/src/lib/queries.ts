@@ -6,7 +6,7 @@ import { todayIst } from './format';
 import { supabase } from './supabase';
 import type {
   Appraisal, AppraisalCycle, AttentionKind, AttentionRow, Attendance, Badge, BadgeAward, Feedback, OneOnOne, PeerFeedbackRow, PeerRequest, BadgeIconName, DayPart, Employee, Expense, ExpenseCategory, Holiday,
-  Goal, GoalUpdate, LeaveBalance, LeaveType, OrgPerson, Policy, PolicyRead, PolicyVersion,
+  Goal, GoalUpdate, LeaveBalance, LeaveType, Office, OrgPerson, Policy, PolicyRead, PolicyVersion,
   Notification, Regularisation, ReqKind, Request, TeamRow, WfhBalance,
 } from './types';
 
@@ -427,6 +427,35 @@ export function useHasReports() {
       if (error) throw error;
       return (count ?? 0) > 0;
     },
+  });
+}
+
+// ---------- M1: office geofences (super-admin writes, RLS offices_write) ----------
+
+export function useOffices() {
+  return useQuery({
+    queryKey: ['offices'],
+    queryFn: () => unwrap<Office[]>(supabase.from('offices').select('id, name, lat, lng, radius_m').order('name')),
+  });
+}
+
+// New office when id is missing. .select().single() turns an RLS-filtered no-op into an error.
+export function useSaveOffice() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...v }: Omit<Office, 'id'> & { id?: string }) =>
+      id
+        ? unwrap(supabase.from('offices').update(v).eq('id', id).select('id').single())
+        : unwrap(supabase.from('offices').insert(v).select('id').single()),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['offices'] }),
+  });
+}
+
+export function useDeleteOffice() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => unwrap(supabase.from('offices').delete().eq('id', id).select('id').single()),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['offices'] }),
   });
 }
 

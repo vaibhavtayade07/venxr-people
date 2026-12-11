@@ -61,6 +61,7 @@ function Gate() {
         <Stack.Screen name="policy-bot" options={{ headerShown: true, title: 'Pipo · HR policy help' }} />
         <Stack.Screen name="policies" options={{ headerShown: true, title: '' }} />
         <Stack.Screen name="org" options={{ headerShown: true, title: '' }} />
+        <Stack.Screen name="offices" options={{ headerShown: true, title: '' }} />
         <Stack.Screen name="policy/[slug]" options={{ headerShown: true, title: '' }} />
         <Stack.Screen name="expense/new" options={{ headerShown: true, title: 'New expense' }} />
         <Stack.Screen name="expense/[id]" options={{ headerShown: true, title: 'Claim' }} />
