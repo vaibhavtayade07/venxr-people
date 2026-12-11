@@ -29,4 +29,4 @@ Update this list as milestones (PRD §17) complete.
 - [ ] 9 Team views + CSV + notifications — code done, untested on a phone
 - [ ] 10 UAT + final APK
 - [ ] 11 Onboard 10+ employees
-- [ ] 12 README + ARCHITECTURE.md
+- [x] 12 README + ARCHITECTURE.md
