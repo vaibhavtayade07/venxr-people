@@ -11,8 +11,9 @@ import { errorMessage } from '../lib/supabase';
 import type { OrgPerson } from '../lib/types';
 import { colors, fonts, radius, space } from '../theme';
 
-// M7 org chart (PRD §10), drill-down: managers above, the focused person, their direct reports below.
-// Tap a person to move the focus; "Open profile" opens their profile. HR can change the focused person's manager.
+// M7 org chart (PRD §10). "Everyone": the whole organisation as one tree (HR opens here).
+// "Drill-down": managers above, the focused person, their direct reports below; tap a person to move the focus,
+// "Open profile" opens their profile. HR can change the focused person's manager.
 export default function OrgChart() {
   const params = useLocalSearchParams<{ id?: string }>();
   const me = useMe();
@@ -22,6 +23,7 @@ export default function OrgChart() {
   const [search, setSearch] = useState('');
   const [picking, setPicking] = useState(false);
   const isHr = me.role === 'admin' || me.role === 'super_admin';
+  const [view, setView] = useState<'tree' | 'focus'>(isHr && !params.id ? 'tree' : 'focus');
 
   if (q.isLoading) return <Screen><Loading /></Screen>;
   if (q.error) return <Screen><ErrorText>{errorMessage(q.error)}</ErrorText></Screen>;
@@ -44,7 +46,7 @@ export default function OrgChart() {
 
   const term = search.trim().toLowerCase();
   const matches = term ? people.filter((p) => `${p.full_name} ${p.designation ?? ''} ${p.department ?? ''}`.toLowerCase().includes(term)) : [];
-  const go = (id: string) => { setFocusId(id); setSearch(''); setPicking(false); };
+  const go = (id: string) => { setFocusId(id); setSearch(''); setPicking(false); setView('focus'); };
   const first = focus.full_name.split(' ')[0];
 
   const change = (managerId: string | null) => {
@@ -70,12 +72,25 @@ export default function OrgChart() {
           style={st.searchInput} accessibilityLabel="Search people" />
       </View>
 
+      {!term && (
+        <View style={st.chips} accessibilityRole="radiogroup">
+          {([['tree', `Everyone · ${people.length}`], ['focus', 'Drill-down']] as const).map(([v, label]) => (
+            <Pressable key={v} onPress={() => setView(v)} accessibilityRole="radio" accessibilityState={{ selected: view === v }}
+              style={[st.chip, view === v && st.chipOn]}>
+              <Text style={[st.chipText, view === v && { color: colors.white }]}>{label}</Text>
+            </Pressable>
+          ))}
+        </View>
+      )}
+
       {term ? (
         <Card style={st.list}>
           {matches.length
             ? matches.map((p) => <PersonRow key={p.id} p={p} reports={reportsOf(p.id).length} onPress={() => go(p.id)} />)
             : <Text style={st.muted}>No one matches “{search.trim()}”.</Text>}
         </Card>
+      ) : view === 'tree' ? (
+        <Tree people={people} reportsOf={reportsOf} meId={me.id} onPick={go} />
       ) : (
         <>
           {chain.map((p) => (
@@ -131,14 +146,39 @@ export default function OrgChart() {
   );
 }
 
-function PersonRow({ p, reports, onPress }: { p: OrgPerson; reports?: number; onPress: () => void }) {
+// Whole organisation, top down, indented by level. Tap a person to open them in Drill-down.
+function Tree({ people, reportsOf, meId, onPick }: {
+  people: OrgPerson[]; reportsOf: (id: string) => OrgPerson[]; meId: string; onPick: (id: string) => void;
+}) {
+  const ids = new Set(people.map((p) => p.id));
+  const rows: { p: OrgPerson; depth: number }[] = [];
+  const seen = new Set<string>();
+  const add = (p: OrgPerson, depth: number) => {
+    if (seen.has(p.id)) return;
+    seen.add(p.id);
+    rows.push({ p, depth });
+    reportsOf(p.id).forEach((r) => add(r, depth + 1));
+  };
+  people.filter((p) => !p.manager_id || !ids.has(p.manager_id)).forEach((p) => add(p, 0)); // tops, incl. anyone whose manager left
+  return (
+    <Card style={st.list}>
+      {rows.map(({ p, depth }) => (
+        <View key={p.id} style={depth ? [st.branch, { marginLeft: (depth - 1) * 18 + 19 }] : undefined}>
+          <PersonRow p={p} reports={reportsOf(p.id).length} you={p.id === meId} onPress={() => onPick(p.id)} />
+        </View>
+      ))}
+    </Card>
+  );
+}
+
+function PersonRow({ p, reports, you, onPress }: { p: OrgPerson; reports?: number; you?: boolean; onPress: () => void }) {
   const sub = [p.designation, p.department].filter(Boolean).join(' · ');
   return (
     <Pressable onPress={onPress} style={({ pressed }) => [st.row, pressed && { opacity: 0.7 }]} accessibilityRole="button"
       accessibilityLabel={`${p.full_name}${sub ? `, ${sub}` : ''}${reports ? `, ${reports} reports` : ''}`}>
       <View style={st.avatar}><Text style={st.avatarText}>{initials(p.full_name)}</Text></View>
       <View style={{ flex: 1 }}>
-        <Text style={st.name} numberOfLines={1}>{p.full_name}</Text>
+        <Text style={st.name} numberOfLines={1}>{p.full_name}{you ? ' (you)' : ''}</Text>
         {sub ? <Text style={st.muted} numberOfLines={1}>{sub}</Text> : null}
       </View>
       {reports ? <Text style={st.count}>{reports} {reports === 1 ? 'report' : 'reports'}</Text> : null}
@@ -151,6 +191,11 @@ const st = StyleSheet.create({
   search: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: colors.white, borderRadius: radius.input, borderWidth: 1.5, borderColor: colors.periwinkle, paddingHorizontal: 14, marginBottom: space.md },
   searchInput: { flex: 1, paddingVertical: 12, fontFamily: fonts.body, fontSize: 14, color: colors.graphite },
   list: { paddingVertical: 4 },
+  chips: { flexDirection: 'row', gap: 8, marginBottom: space.md },
+  chip: { borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 7, backgroundColor: colors.white, borderWidth: 1, borderColor: colors.line },
+  chipOn: { backgroundColor: colors.navy, borderColor: colors.navy },
+  chipText: { fontFamily: fonts.strong, fontSize: 13, color: colors.navy },
+  branch: { borderLeftWidth: 2, borderLeftColor: colors.periwinkle, paddingLeft: 10 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 },
   avatar: { width: 40, height: 40, borderRadius: 20, backgroundColor: colors.lavender, alignItems: 'center', justifyContent: 'center' },
   avatarText: { fontFamily: fonts.heading, fontSize: 14, color: colors.navy },
