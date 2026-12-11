@@ -528,6 +528,41 @@ export function useSaveEmployeeDetails() {
   });
 }
 
+// ---------- M0.5: profile change requests (0019; RLS: own or HR) ----------
+
+export type ProfileField = 'full_name' | 'designation' | 'department' | 'birthday';
+export type ProfileChange = {
+  id: string; employee_id: string; field: ProfileField; old_value: string | null; new_value: string | null;
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled'; created_at: string; employee?: { full_name: string } | null;
+};
+
+export function useMyProfileChanges() {
+  const me = useMe();
+  return useQuery({
+    queryKey: ['profile_changes', 'mine', me.id],
+    queryFn: () => unwrap<ProfileChange[]>(
+      supabase.from('profile_changes').select('*').eq('employee_id', me.id).order('created_at', { ascending: false }).limit(20)),
+  });
+}
+
+export function useProfileChangesToReview() {
+  const me = useMe();
+  return useQuery({
+    queryKey: ['profile_changes', 'review', me.id],
+    queryFn: () => unwrap<ProfileChange[]>(
+      supabase.from('profile_changes').select('*, employee:employees!profile_changes_employee_id_fkey(full_name)')
+        .eq('status', 'pending').neq('employee_id', me.id).order('created_at')),
+  });
+}
+
+export const useRequestProfileChange = () =>
+  useRpcMutation((v: { field: ProfileField; value: string }) =>
+    supabase.rpc('request_profile_change', { p_field: v.field, p_value: v.value }), ['profile_changes']);
+
+export const useDecideProfileChange = () =>
+  useRpcMutation((v: { id: string; approve: boolean }) =>
+    supabase.rpc('decide_profile_change', { p_id: v.id, p_approve: v.approve }), ['profile_changes', 'employee', 'directory', 'org']);
+
 // ---------- M0.6: audit log (0018; RLS: HR only) ----------
 
 export type AuditEntry = {
