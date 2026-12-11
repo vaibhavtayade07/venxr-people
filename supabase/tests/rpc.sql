@@ -34,6 +34,7 @@ declare
   dev   uuid := '00000000-0000-0000-0000-0000000000a3';
   other uuid := '00000000-0000-0000-0000-0000000000a4';
   qn    bigint;
+  qid   uuid;
   lt    uuid := (select id from leave_types where name = 'T Casual');
   nextmon date := ist_today() + (8 - extract(isodow from ist_today())::int);  -- next Monday
   r requests;
@@ -920,6 +921,42 @@ begin
   perform pg_temp.login(dev);
   set local role authenticated;
   assert not exists (select 1 from audit_log), 'employee cannot read the audit log';
+  reset role;
+
+  -- 60. profile change requests (0019): the employee asks, HR is notified and decides, approval updates the row
+  perform pg_temp.login(dev);
+  begin
+    perform request_profile_change('birthday', '31-12');
+    raise exception 'FAIL: bad birthday accepted';
+  exception when others then
+    assert sqlerrm = 'Birthday must be MM-DD', 'bad birthday: ' || sqlerrm;
+  end;
+  begin
+    perform request_profile_change('role', 'super_admin');
+    raise exception 'FAIL: role change requested';
+  exception when others then
+    assert sqlerrm = 'This detail cannot be changed here', 'role change: ' || sqlerrm;
+  end;
+  perform request_profile_change('designation', 'T First Title');
+  qid := (request_profile_change('designation', 'T Senior Dev')).id; -- replaces the first
+  assert (select count(*) from profile_changes where employee_id = dev and status = 'pending') = 1, 'one pending per detail';
+  assert exists (select 1 from notifications where employee_id = ceo and link = '/profile-changes'), 'HR notified';
+  begin
+    perform decide_profile_change(qid, true);
+    raise exception 'FAIL: employee approved own change';
+  exception when others then
+    assert sqlerrm = 'Only HR can review profile changes', 'employee decide: ' || sqlerrm;
+  end;
+  perform pg_temp.login(ceo);
+  perform decide_profile_change(qid, true);
+  assert (select designation from employees where id = dev) = 'T Senior Dev', 'approval updates the profile';
+  assert exists (select 1 from notifications where employee_id = dev and title = 'Profile change approved'), 'employee told';
+  begin
+    perform decide_profile_change(qid, false);
+    raise exception 'FAIL: decided twice';
+  exception when others then
+    assert sqlerrm = 'This change is no longer pending', 'decided twice: ' || sqlerrm;
+  end;
   reset role;
 
   raise notice 'ALL TESTS PASSED';
