@@ -139,12 +139,19 @@ begin
   assert report_location(18.5249, 73.8567, 10, false) = 'checked_out', '5 min outside closes';
   select * into a from attendance where employee_id = dev;
   assert a.geo_closed and a.check_out_at = now() - interval '6 minutes', 'closed at the moment they left';
+  -- HR is told (0029); the manager and the person are not
+  assert (select count(*) from notifications where employee_id = ceo and title = 'Auto checked out'
+           and body like 'T Dev left T Office at %' and link = '/team/attendance') = 1, 'HR notified of auto check-out';
+  assert not exists (select 1 from notifications where employee_id in (dev, lead) and title = 'Auto checked out'),
+         'only HR notified of auto check-out';
   assert report_location(18.5249, 73.8567, 10, false) = 'none', 'nothing open after close';
   -- a dead phone is still closed by auto_close_open_attendance
   update attendance set check_out_at = null, geo_closed = false, outside_since = now() - interval '6 minutes'
    where employee_id = dev;
   perform auto_close_open_attendance();
   assert (select geo_closed from attendance where employee_id = dev), 'auto_close closes left-office day';
+  assert (select count(*) from notifications where employee_id = ceo and title = 'Auto checked out') = 2,
+         'HR notified when auto_close closes it too';
   update attendance set check_out_at = null, geo_closed = false, outside_since = null where employee_id = dev;
 
   -- 8. check-out anywhere
