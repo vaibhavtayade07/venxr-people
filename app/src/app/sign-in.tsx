@@ -1,4 +1,5 @@
 import { router } from 'expo-router';
+import { GoogleSignin, isErrorWithCode, statusCodes } from '@react-native-google-signin/google-signin';
 import { Lock } from 'lucide-react-native';
 import { useState } from 'react';
 import { KeyboardAvoidingView, Platform, ScrollView, StyleSheet, View } from 'react-native';
@@ -10,19 +11,66 @@ import { errorMessage, supabase } from '../lib/supabase';
 import { colors, space } from '../theme';
 
 const NOT_REGISTERED = 'This email is not registered with Venxr People. Contact HR.';
+const GOOGLE_WEB_CLIENT_ID = process.env.EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID;
+if (GOOGLE_WEB_CLIENT_ID) GoogleSignin.configure({ webClientId: GOOGLE_WEB_CLIENT_ID, hostedDomain: 'venxr.tech' });
 
 export default function Login() {
   const { blockedReason } = useAuth();
   const [email, setEmail] = useState('');
+  const [password, setPassword] = useState('');
+  const [useCode, setUseCode] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  async function sendCode() {
+  function validEmail(): string | null {
     const value = email.trim().toLowerCase();
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) {
-      setError('Enter your work email address.');
-      return;
+    if (/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)) return value;
+    setError('Enter your work email address.');
+    return null;
+  }
+
+  async function signInWithPassword() {
+    const value = validEmail();
+    if (!value) return;
+    if (password.length < 8) { setError('Password must be at least 8 characters.'); return; }
+    setBusy(true);
+    setError(null);
+    const { error: e } = await supabase.auth.signInWithPassword({ email: value, password });
+    setBusy(false);
+    if (e) setError(/invalid login credentials/i.test(e.message) ? 'Wrong email or password.' : errorMessage(e));
+  }
+
+  // Native Google sign-in gives an ID token; Supabase verifies it. The domain and employee check runs in
+  // Postgres (0016); the email check here only gives a clearer message.
+  async function signInWithGoogle() {
+    setError(null);
+    try {
+      await GoogleSignin.hasPlayServices();
+      const res = await GoogleSignin.signIn();
+      if (res.type !== 'success') return;
+      if (!res.data.user.email.toLowerCase().endsWith('@venxr.tech')) {
+        await GoogleSignin.signOut();
+        setError('Use your @venxr.tech Google account.');
+        return;
+      }
+      if (!res.data.idToken) throw new Error('Google did not return a sign-in token.');
+      setBusy(true);
+      const { error: e } = await supabase.auth.signInWithIdToken({ provider: 'google', token: res.data.idToken });
+      setBusy(false);
+      if (e) {
+        await GoogleSignin.signOut();
+        setError(/database error|signups not allowed|only for active/i.test(e.message) ? NOT_REGISTERED : errorMessage(e));
+      }
+    } catch (e) {
+      setBusy(false);
+      if (isErrorWithCode(e) && e.code === statusCodes.IN_PROGRESS) return;
+      setError(errorMessage(e));
     }
+  }
+
+  async function sendCode() {
+    const value = validEmail();
+    if (!value) return;
     setBusy(true);
     setError(null);
     // shouldCreateUser: false — only seeded employees can sign in (sign-ups are also disabled server-side).
@@ -50,16 +98,43 @@ export default function Login() {
             autoComplete="email"
             keyboardType="email-address"
             textContentType="emailAddress"
-            returnKeyType="send"
-            onSubmitEditing={sendCode}
+            returnKeyType={useCode ? 'send' : 'next'}
+            onSubmitEditing={useCode ? sendCode : undefined}
           />
+          {!useCode && (
+            <Field
+              label="Password"
+              value={password}
+              onChangeText={setPassword}
+              autoCapitalize="none"
+              autoComplete="current-password"
+              secureTextEntry
+              textContentType="password"
+              returnKeyType="go"
+              onSubmitEditing={signInWithPassword}
+            />
+          )}
           <View style={st.hint}>
             <Lock color={colors.muted} size={14} strokeWidth={2} />
             <Body muted style={{ fontSize: 13 }}>Only emails registered by HR can sign in.</Body>
           </View>
           <ErrorText>{error ?? blockedReason}</ErrorText>
           <View style={{ height: space.sm }} />
-          <Button label="Send code" onPress={sendCode} loading={busy} />
+          {useCode
+            ? <Button label="Send code" onPress={sendCode} loading={busy} />
+            : <Button label="Sign in" onPress={signInWithPassword} loading={busy} />}
+          <View style={{ height: space.sm }} />
+          <Button
+            label={useCode ? 'Use my password instead' : 'Email me a code instead'}
+            variant="secondary"
+            onPress={() => { setError(null); setUseCode(!useCode); }}
+          />
+          {GOOGLE_WEB_CLIENT_ID && (
+            <>
+              <View style={{ height: space.sm }} />
+              <Button label="Continue with Google" variant="secondary" onPress={signInWithGoogle} disabled={busy} />
+            </>
+          )}
         </View>
         <Body muted style={st.footer}>Trouble signing in? Contact your HR team.</Body>
       </ScrollView>
