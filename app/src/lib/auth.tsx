@@ -13,6 +13,7 @@ type AuthState = {
   // Set when a signed-in user has no active employee row (deactivated or removed).
   blockedReason: string | null;
   signOut: () => Promise<void>;
+  refreshMe: () => Promise<void>; // after the signed-in person's own row changes (e.g. new photo)
 };
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -65,6 +66,12 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     return () => { alive = false; sub.subscription.unsubscribe(); };
   }, []);
 
+  async function refreshMe() {
+    if (!me) return;
+    const { data } = await supabase.from('employees').select('*').eq('id', me.id).maybeSingle();
+    if (data) setMe(data as Employee);
+  }
+
   async function signOut() {
     await forgetPushToken().catch(() => {}); // needs the session, so before signing out
     await supabase.auth.signOut();
@@ -72,7 +79,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   }
 
   return (
-    <AuthContext.Provider value={{ ready, session, me, blockedReason, signOut }}>{children}</AuthContext.Provider>
+    <AuthContext.Provider value={{ ready, session, me, blockedReason, signOut, refreshMe }}>{children}</AuthContext.Provider>
   );
 }
 

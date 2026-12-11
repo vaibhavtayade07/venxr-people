@@ -51,7 +51,7 @@
         "expo-image-picker",
         {
           "cameraPermission": "Venxr People uses the camera only when you photograph a receipt for an expense claim.",
-          "photosPermission": "Venxr People opens your photos only when you pick a receipt for an expense claim.",
+          "photosPermission": "Venxr People opens your photos only when you pick a receipt for an expense claim or a profile photo.",
           "microphonePermission": false
         }
       ],

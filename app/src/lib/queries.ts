@@ -488,6 +488,46 @@ export function useHasReports() {
   });
 }
 
+// ---------- M0.3: profile photos (0016) and HR-edited details ----------
+
+// employees.photo_url holds a path in the public `avatars` bucket (older rows may hold a full URL).
+export function photoUri(photoUrl: string | null): string | null {
+  if (!photoUrl) return null;
+  return photoUrl.startsWith('http') ? photoUrl : supabase.storage.from('avatars').getPublicUrl(photoUrl).data.publicUrl;
+}
+
+// Uploads to avatars/<me>/<random>.jpg, saves it through set_my_photo (which checks ownership), then removes the old file.
+// uri null removes the photo.
+export function useSetMyPhoto() {
+  const me = useMe();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (uri: string | null) => {
+      let path: string | null = null;
+      if (uri) {
+        path = `${me.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+        const { error } = await supabase.storage.from('avatars').upload(path, await new File(uri).bytes(), { contentType: 'image/jpeg' });
+        if (error) throw error;
+      }
+      await unwrap(supabase.rpc('set_my_photo', { p_path: path }));
+      if (me.photo_url && !me.photo_url.startsWith('http')) await supabase.storage.from('avatars').remove([me.photo_url]);
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['employee', me.id] }),
+  });
+}
+
+// HR only (RLS employees_update: is_admin).
+export function useSaveEmployeeDetails() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...v }: { id: string; designation: string | null; department: string | null; joined_on: string | null }) =>
+      unwrap(supabase.from('employees').update(v).eq('id', id).select('id').single()),
+    onSuccess: (_d, v) => {
+      for (const k of [['employee', v.id], ['org'], ['directory']]) qc.invalidateQueries({ queryKey: k });
+    },
+  });
+}
+
 // ---------- M1: office geofences (super-admin writes, RLS offices_write) ----------
 
 export function useOffices() {
