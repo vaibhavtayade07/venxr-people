@@ -1,7 +1,8 @@
 // Policy bot: answers employee questions from the HR policies table (0012) using OpenAI.
 // The whole policy set goes in the prompt (small enough; no RAG). It is the stable start of the prompt,
 // so OpenAI's automatic prompt caching makes repeat questions cheaper.
-// Each person may ask policy_question_limit() questions per hour (0014), counted in Postgres.
+// Each person may ask policy_question_limit() questions per hour, and the company policy_question_total_limit()
+// in all (0014), counted in Postgres.
 // Secrets (Supabase dashboard → Edge Functions → Secrets): OPENAI_API_KEY, optional OPENAI_MODEL. Never in the app.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 
@@ -47,10 +48,16 @@ Deno.serve(async (req) => {
   if (error) return json({ error: 'Could not load the policies. Please try again.' }, 500);
   if (!policies.length) return json({ error: 'No policies have been added yet. Please ask HR.' }, 503);
 
-  const take = await db.rpc('take_policy_question').single<{ allowed: boolean; question_id: number; remaining: number; retry_at: string | null }>();
+  const take = await db.rpc('take_policy_question')
+    .single<{ allowed: boolean; question_id: number; remaining: number; retry_at: string | null; reason: 'hourly' | 'total' | null }>();
   if (take.error) return json({ error: 'Could not check your question limit. Please try again.' }, 500);
   if (!take.data.allowed) {
-    return json({ error: `You've used your questions for this hour. You can ask again at ${timeIst(take.data.retry_at!)}.`, remaining: 0 }, 429);
+    return json({
+      error: take.data.reason === 'total'
+        ? 'The policy chat has used all its questions for now. Please read the Policies page or ask HR.'
+        : `You've used your questions for this hour. You can ask again at ${timeIst(take.data.retry_at!)}.`,
+      remaining: 0,
+    }, 429);
   }
 
   const policyText = policies.map((p) => `<policy title="${p.title}">\n${p.body}\n</policy>`).join('\n\n');

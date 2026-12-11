@@ -835,6 +835,15 @@ begin
   select * into tq from take_policy_question();
   assert tq.allowed and tq.remaining = 0, 'returned question can be asked again';
 
+  -- 55. company-wide cap: once policy_question_total_limit() questions exist, nobody can ask
+  reset role;
+  insert into policy_questions (employee_id, asked_at)
+  select other, now() - interval '2 hours' from generate_series(1, policy_question_total_limit() - (select count(*) from policy_questions)::int);
+  perform pg_temp.login(other);
+  select * into tq from take_policy_question();
+  assert not tq.allowed and tq.reason = 'total', 'company cap reached';
+  delete from policy_questions where employee_id = other;
+
   raise notice 'ALL TESTS PASSED';
 end $$;
 
