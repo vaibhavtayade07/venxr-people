@@ -149,7 +149,7 @@ Each module has **Must have** (counts toward done) and **Stretch** (optional).
 **Never cut:** server-side role checks, server-side geofence check, location consent screen, real office + real org data.
 
 ### Out of scope for Friday
-Payroll, push notifications (in-app only), holiday calendar, multi-level approval, leave encashment/carry-forward, auto check-out on leaving geofence, iOS build/TestFlight.
+Payroll, push notifications (in-app only), holiday calendar, multi-level approval, leave encashment/carry-forward, iOS build/TestFlight. (Auto check-out on leaving the office was added later as M1.2, see M1-9.)
 
 ---
 
@@ -162,7 +162,7 @@ Payroll, push notifications (in-app only), holiday calendar, multi-level approva
 | Server logic | **Postgres functions (`security definer`) called via `supabase.rpc()`** | Geofence, timestamps and approval checks run inside the DB; the client cannot bypass them | Edge Functions (extra deploy surface; use only if a function needs external APIs) |
 | Auth | **Supabase email OTP (6-digit code)** restricted to Venxr email domain and to emails present in `employees` | Works in Expo Go without native config; brief allows "OTP or Google sign-in" | Google sign-in (needs dev build + SHA-1 + OAuth client; slower) |
 | Email delivery | **Custom SMTP (Resend free tier) in Supabase** | Supabase's built-in mailer sends only a few emails/hour — too few for 10+ logins on Friday | Built-in SMTP |
-| Location | **`expo-location`, foreground permission only** | Location read only at check-in/out; Android exposes `mocked` flag for fake-GPS detection | Background location (not needed, scarier permission) |
+| Location | **`expo-location`; background permission opt-in for auto check-out only (M1.2, app 1.3.0)** | One fix at check-in/out; Android exposes `mocked` flag for fake-GPS detection. While an office check-in is open, a geofence circle inside the square wakes GPS when the person leaves it | Always-on tracking (more battery, feels like surveillance) |
 | Distribution | **EAS Build, `preview` profile → `.apk` download link** | Install from a link, no Play Store review | Play Store internal testing (review delay, account cost) |
 | State / data fetching | **`@tanstack/react-query`** + `supabase-js` | Caching, refetch on focus, loading/error states with little code | Redux (overkill) |
 | Styling | **React Native `StyleSheet` + a `theme.ts` token file** | No extra dependency; tokens from the Venxr theme | NativeWind (fine, but one more moving part) |
@@ -530,7 +530,7 @@ Seed also inserts: offices (from env or a small `offices.json`), leave types (Ca
 | M1-6 | As an employee with approved WFH today, I check in from home | Same button; label shows "Working from home today". Server allows check-in without geofence. |
 | M1-7 | As a manager, I see team attendance for any day | Date picker (default today) → list from `team_attendance(day)` with status chip and times. |
 | M1-8 | As a manager/admin, I export attendance to CSV | "Export CSV" builds CSV from the same data and opens the share sheet (`expo-sharing`, `expo-file-system`). Columns: date, name, email, department, mode, check-in, check-out, minutes, auto_closed. |
-| M1-9 | Location captured only at check-in/out | No background location permission in `app.json`; no location calls anywhere else in the code. |
+| M1-9 | Location captured only at check-in/out, plus background auto check-out (M1.2) | Background location only while an office check-in is open, only after consent v2 and "Allow all the time"; never on WFH days or after check-out. The server (`report_location`, 0026) checks each fix against the square and closes the day after 5 minutes outside, with check-out time = when they left. Without the permission, check-in works and auto check-out is off. |
 
 **Minutes calculation (single definition, used everywhere):**
 `minutes = floor((coalesce(check_out_at, now()) - check_in_at) in seconds / 60)`. Display `floor(m/60)` + `:` + `m%60` padded to 2 digits.
@@ -919,7 +919,7 @@ EAS prints a URL/QR for the `.apk`. Share it with employees (they must allow "In
 - No push notifications (in-app only).
 - Single time zone (Asia/Kolkata).
 - Supabase free tier limits (500 MB DB, pausing after inactivity, email rate limits without custom SMTP).
-- Auto check-out is time-based, not geofence-exit based (no background location by design).
+- Auto check-out on leaving the office (M1.2) needs "Allow all the time" location; Android geofence exits can arrive 2–5 min late and some phones' battery savers stop the task, so the 19:00 time-based close stays as the fallback. Leaving for more than 5 minutes (e.g. lunch outside) ends the day: there is one check-in per day.
 
 ---
 

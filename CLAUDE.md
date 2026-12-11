@@ -12,7 +12,7 @@ Read `docs/PRD.md` before any work. It is the full spec: scope, data model, RPC 
 - Build P0 first (M0 login/roles, M1 GPS attendance, M3 WFH, M2 leave). No P1/P2 work until the P0 UAT (PRD §18) passes.
 - Every permission, geofence and timestamp check runs in Postgres (RLS + `security definer` RPC). The app is untrusted.
 - Never put `SUPABASE_SERVICE_ROLE_KEY` in the app, in `EXPO_PUBLIC_*` vars, or in git. Never commit `.env` files or the real `employees.csv`.
-- Location is read only at check-in and check-out, after the consent screen. No background location permission.
+- Location is read at check-in and check-out, after the consent screen. Background location only for auto check-out (M1.2, migration 0026, `app/src/lib/autoCheckout.ts`): while an office check-in is open, after consent v2. The server decides; the app only reports fixes.
 - Use theme tokens from `app/src/theme.ts` (PRD §13); no hard-coded colours.
 - Small commits with Conventional Commit messages; the commit history is graded.
 
