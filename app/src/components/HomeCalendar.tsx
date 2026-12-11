@@ -117,14 +117,17 @@ export function HomeCalendar({ team = false }: { team?: boolean }) {
                   t && (mk!.pending ? { borderWidth: 1.5, borderStyle: 'dashed', borderColor: t.fg } : { backgroundColor: t.bg }),
                   isToday && st.today,
                 ]}>
-                  <Text style={[st.num, isoDow(d) > 5 && st.weekend, t && { color: t.fg, fontFamily: fonts.strong }, isToday && { color: colors.navy, fontFamily: fonts.strong }]}>
+                  {bdays.has(d) && (
+                    // The date sits inside a cake drawn behind it, in the cake's lower layer.
+                    <View style={st.cake} pointerEvents="none"><Cake color={colors.peach} size={34} strokeWidth={1.6} /></View>
+                  )}
+                  <Text style={[st.num, bdays.has(d) && st.cakeNum, isoDow(d) > 5 && st.weekend, t && { color: t.fg, fontFamily: fonts.strong }, isToday && { color: colors.navy, fontFamily: fonts.strong }]}>
                     {Number(d.slice(8))}
                   </Text>
                 </View>
                 <View style={st.dots}>
                   {team && (out.get(d) ?? 0) > 1 && <Text style={st.outN}>{out.get(d)}</Text>}
                   {inColor && <View style={[st.mini, { backgroundColor: inColor }]} />}
-                  {bdays.has(d) && <Cake color={colors.peach} size={11} strokeWidth={2.5} />}
                 </View>
               </View>
             );
@@ -195,6 +198,8 @@ const st = StyleSheet.create({
   cell: { width: `${100 / 7}%`, height: 46, alignItems: 'center', justifyContent: 'center' },
   day: { width: 34, height: 34, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   today: { borderWidth: 2, borderColor: colors.navy, borderStyle: 'solid' },
+  cake: { position: 'absolute', top: -3, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
+  cakeNum: { fontSize: 11, marginTop: 9, color: colors.peach, fontFamily: fonts.strong },
   num: { fontFamily: fonts.body, fontSize: 14, color: colors.graphite },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: space.sm, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: colors.line },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
