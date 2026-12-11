@@ -112,15 +112,16 @@ export function HomeCalendar({ team = false }: { team?: boolean }) {
             return (
               <View key={d} style={st.cell} accessible
                 accessibilityLabel={`${Number(d.slice(8))}${isToday ? ', today' : ''}${team && out.get(d) ? `, ${out.get(d)} out` : mk ? `, ${mk.label}${mk.pending ? ', pending' : ''}` : ''}${inText}${bdays.has(d) ? ', birthday' : ''}`}>
+                {bdays.has(d) && (
+                  // Birthday: a cake replaces the day's box; the date keeps its size, inside the cake.
+                  <View style={st.candle} pointerEvents="none"><View style={st.flame} /><View style={st.wick} /></View>
+                )}
                 <View style={[
                   st.day,
+                  bdays.has(d) && st.cakeBody,
                   t && (mk!.pending ? { borderWidth: 1.5, borderStyle: 'dashed', borderColor: t.fg } : { backgroundColor: t.bg }),
                   isToday && st.today,
                 ]}>
-                  {bdays.has(d) && (
-                    // The date sits inside a cake drawn behind it, in the cake's lower layer.
-                    <View style={st.cake} pointerEvents="none"><Cake color={colors.peach} size={34} strokeWidth={1.6} /></View>
-                  )}
                   <Text style={[st.num, bdays.has(d) && st.cakeNum, isoDow(d) > 5 && st.weekend, t && { color: t.fg, fontFamily: fonts.strong }, isToday && { color: colors.navy, fontFamily: fonts.strong }]}>
                     {Number(d.slice(8))}
                   </Text>
@@ -198,8 +199,14 @@ const st = StyleSheet.create({
   cell: { width: `${100 / 7}%`, height: 46, alignItems: 'center', justifyContent: 'center' },
   day: { width: 34, height: 34, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   today: { borderWidth: 2, borderColor: colors.navy, borderStyle: 'solid' },
-  cake: { position: 'absolute', top: -3, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center' },
-  cakeNum: { fontSize: 11, marginTop: 9, color: colors.peach, fontFamily: fonts.strong },
+  cakeBody: {
+    width: 38, height: 24, borderRadius: 6, borderBottomLeftRadius: 3, borderBottomRightRadius: 3,
+    backgroundColor: tints.danger.bg, borderWidth: 1.5, borderColor: colors.peach, borderTopWidth: 4,
+  },
+  cakeNum: { color: tints.danger.fg, fontFamily: fonts.strong },
+  candle: { alignItems: 'center' },
+  flame: { width: 5, height: 5, borderRadius: 3, backgroundColor: colors.amber },
+  wick: { width: 3, height: 4, borderRadius: 1, backgroundColor: colors.peach },
   num: { fontFamily: fonts.body, fontSize: 14, color: colors.graphite },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: space.sm, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: colors.line },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
