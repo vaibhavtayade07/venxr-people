@@ -4,12 +4,13 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { addDays, isoDow, rangeLabel, todayIst } from '../lib/format';
-import { useAttendanceRange, useBirthdaysInMonth, useHolidays, useMyMenstrualIds, useMyRequests } from '../lib/queries';
+import { useAttendanceRange, useBirthdaysInMonth, useHolidays, useMyMenstrualIds, useMyRequests, useTeamRequestsInRange } from '../lib/queries';
 import { colors, fonts, radius, space, tints } from '../theme';
 import { Card, Section } from './ui';
 
 // Month calendar for Home: company holidays, the caller's own leave and WFH (approved and pending),
 // their check-in days (dot under the date) and colleagues' birthdays.
+// `team` (Team tab, M2.4): holidays plus the team's leave and WFH, with how many people are out each day.
 type Kind = 'holiday' | 'leave' | 'menstrual' | 'wfh';
 const TINT: Record<Kind, keyof typeof tints> = { holiday: 'warning', leave: 'leave', menstrual: 'rose', wfh: 'info' };
 const LABEL: Record<Kind, string> = { holiday: 'Holiday', leave: 'Leave', menstrual: 'Menstrual WFH', wfh: 'WFH' };
@@ -20,21 +21,25 @@ type Mark = { kind: Kind; pending: boolean; label: string };
 type Item = { key: string; start: string; end: string; kind: Kind | 'birthday'; pending: boolean; title: string; href?: string };
 const dotColor = (k: Item['kind']) => (k === 'birthday' ? colors.peach : tints[TINT[k]].fg);
 
-export function HomeCalendar() {
+export function HomeCalendar({ team = false }: { team?: boolean }) {
   const today = todayIst();
   const [month, setMonth] = useState(today.slice(0, 7)); // YYYY-MM
-  const holidays = useHolidays();
-  const requests = useMyRequests();
-  const menstrualIds = useMyMenstrualIds();
-
   const [y, m] = month.split('-').map(Number);
   const first = `${month}-01`;
   const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const last = `${month}-${String(days).padStart(2, '0')}`;
+
+  const holidays = useHolidays();
+  const mine = useMyRequests();
+  const teamReqs = useTeamRequestsInRange(first, last, team);
+  const requests = team ? teamReqs : mine;
+  const menstrualIds = useMyMenstrualIds();
   const holidayDays = new Set((holidays.data ?? []).map((h) => h.day));
   const attendance = useAttendanceRange(first, last);
-  const birthdays = useBirthdaysInMonth(month.slice(5));
-  const worked = new Map((attendance.data ?? []).map((a) => [a.work_date, a]));
+  const birthdayQ = useBirthdaysInMonth(month.slice(5));
+  const birthdays = team ? undefined : birthdayQ;
+  const worked = new Map(team ? [] : (attendance.data ?? []).map((a) => [a.work_date, a]));
+  const out = new Map<string, number>(); // team: people on leave or WFH per day
 
   const items: Item[] = [];
   for (const h of holidays.data ?? []) {
@@ -42,12 +47,13 @@ export function HomeCalendar() {
   }
   for (const r of requests.data ?? []) {
     if ((r.status !== 'approved' && r.status !== 'pending') || r.end_date < first || r.start_date > last) continue;
-    const kind: Kind = r.kind === 'leave' ? 'leave' : menstrualIds.data?.has(r.id) ? 'menstrual' : 'wfh';
+    const kind: Kind = r.kind === 'leave' ? 'leave' : !team && menstrualIds.data?.has(r.id) ? 'menstrual' : 'wfh';
     const name = kind === 'leave' ? `${r.leave_type?.name ?? ''} leave`.trim() : LABEL[kind];
     const half = r.day_part === 'full' ? '' : ' · Half day';
-    items.push({ key: r.id, href: `/request/${r.id}`, start: r.start_date, end: r.end_date, kind, pending: r.status === 'pending', title: name + half });
+    const who = team ? `${r.employee?.full_name.split(' ')[0] ?? ''} · ` : '';
+    items.push({ key: r.id, href: `/request/${r.id}`, start: r.start_date, end: r.end_date, kind, pending: r.status === 'pending', title: who + name + half });
   }
-  for (const b of birthdays.data ?? []) {
+  for (const b of birthdays?.data ?? []) {
     const d = `${y}-${b.birthday}`;
     if (d <= last) items.push({ key: `b${b.id}`, href: `/profile/${b.id}`, start: d, end: d, kind: 'birthday', pending: false, title: `${b.full_name.split(' ')[0]}'s birthday` });
   }
@@ -60,6 +66,7 @@ export function HomeCalendar() {
     for (let d = it.start < first ? first : it.start; d <= it.end && d <= last; d = addDays(d, 1)) {
       if (it.kind === 'birthday') break;
       if (it.kind !== 'holiday' && (isoDow(d) > 5 || holidayDays.has(d))) continue;
+      if (it.kind !== 'holiday') out.set(d, (out.get(d) ?? 0) + 1);
       const cur = marks.get(d);
       if (!cur || RANK[it.kind] < RANK[cur.kind]) marks.set(d, { kind: it.kind as Kind, pending: it.pending, label: it.title });
     }
@@ -78,7 +85,7 @@ export function HomeCalendar() {
 
   return (
     <>
-      <Section title="Calendar" action="Holidays" onAction={() => router.push('/holidays')} />
+      <Section title={team ? 'Team calendar' : 'Calendar'} action="Holidays" onAction={() => router.push('/holidays')} />
       <Card>
         <View style={st.head}>
           <Pressable onPress={() => shift(-1)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Previous month">
@@ -104,7 +111,7 @@ export function HomeCalendar() {
             const inText = a ? (a.auto_closed && !a.regularised ? ', missed check-out' : a.mode === 'wfh' ? ', worked from home' : ', in office') : '';
             return (
               <View key={d} style={st.cell} accessible
-                accessibilityLabel={`${Number(d.slice(8))}${isToday ? ', today' : ''}${mk ? `, ${mk.label}${mk.pending ? ', pending' : ''}` : ''}${inText}${bdays.has(d) ? ', birthday' : ''}`}>
+                accessibilityLabel={`${Number(d.slice(8))}${isToday ? ', today' : ''}${team && out.get(d) ? `, ${out.get(d)} out` : mk ? `, ${mk.label}${mk.pending ? ', pending' : ''}` : ''}${inText}${bdays.has(d) ? ', birthday' : ''}`}>
                 <View style={[
                   st.day,
                   t && (mk!.pending ? { borderWidth: 1.5, borderStyle: 'dashed', borderColor: t.fg } : { backgroundColor: t.bg }),
@@ -115,6 +122,7 @@ export function HomeCalendar() {
                   </Text>
                 </View>
                 <View style={st.dots}>
+                  {team && (out.get(d) ?? 0) > 1 && <Text style={st.outN}>{out.get(d)}</Text>}
                   {inColor && <View style={[st.mini, { backgroundColor: inColor }]} />}
                   {bdays.has(d) && <View style={[st.mini, { backgroundColor: colors.peach }]} />}
                 </View>
@@ -145,7 +153,7 @@ export function HomeCalendar() {
         )}
 
         {items.length === 0 ? (
-          <Text style={st.empty}>No holidays, leave, WFH or birthdays this month.</Text>
+          <Text style={st.empty}>{team ? 'No holidays or team leave and WFH this month.' : 'No holidays, leave, WFH or birthdays this month.'}</Text>
         ) : (
           items.map((it) => {
             const row = (
@@ -190,8 +198,9 @@ const st = StyleSheet.create({
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   legendText: { fontFamily: fonts.body, fontSize: 12, color: colors.body2 },
   dot: { width: 8, height: 8, borderRadius: 4 },
-  dots: { flexDirection: 'row', gap: 3, height: 5, marginTop: 2 },
+  dots: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 10, marginTop: 1 },
   mini: { width: 5, height: 5, borderRadius: 3 },
+  outN: { fontFamily: fonts.strong, fontSize: 9, lineHeight: 10, color: colors.body2 },
   dotPending: { backgroundColor: 'transparent', borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.body2 },
   empty: { fontFamily: fonts.body, fontSize: 13, color: colors.body2, marginTop: space.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.line },

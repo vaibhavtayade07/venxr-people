@@ -34,6 +34,7 @@ declare
   dev   uuid := '00000000-0000-0000-0000-0000000000a3';
   other uuid := '00000000-0000-0000-0000-0000000000a4';
   qn    bigint;
+  qid   uuid;
   lt    uuid := (select id from leave_types where name = 'T Casual');
   nextmon date := ist_today() + (8 - extract(isodow from ist_today())::int);  -- next Monday
   r requests;
@@ -867,7 +868,98 @@ begin
   perform notify(dev, 'Test push', 'No phone', null);
   assert (select count(*) from net.http_request_queue) = qn + 1, 'no push for a person without a phone';
 
-  -- 0017: Google sign-in only for active @venxr.tech employees.
+  -- 57. profile photos (0016): only a file in your own folder that exists can become your photo
+  insert into storage.objects (bucket_id, name) values ('avatars', dev::text || '/me.jpg'), ('avatars', lead::text || '/lead.jpg');
+  perform pg_temp.login(dev);
+  begin
+    perform set_my_photo(lead::text || '/lead.jpg');
+    raise exception 'FAIL: used another person''s photo';
+  exception when others then
+    assert sqlerrm = 'Photo not found', 'others'' photo: ' || sqlerrm;
+  end;
+  begin
+    perform set_my_photo(dev::text || '/missing.jpg');
+    raise exception 'FAIL: saved a missing photo';
+  exception when others then
+    assert sqlerrm = 'Photo not found', 'missing photo: ' || sqlerrm;
+  end;
+  perform set_my_photo(dev::text || '/me.jpg');
+  assert (select photo_url from employees where id = dev) = dev::text || '/me.jpg', 'own photo saved';
+  perform set_my_photo(null);
+  assert (select photo_url from employees where id = dev) is null, 'photo removed';
+  reset role;
+
+  -- 58. policy PDFs (0017): only HR publishes; a new PDF makes a new version with its own file
+  insert into storage.objects (bucket_id, name) values ('policies', 't-a.pdf'), ('policies', 't-b.pdf');
+  perform pg_temp.login(dev);
+  begin
+    perform save_policy(null, 'T Travel', 'money', null, 'Book trains.', 't-a.pdf');
+    raise exception 'FAIL: employee published a policy';
+  exception when others then
+    assert sqlerrm = 'Only HR can publish policies', 'employee publish: ' || sqlerrm;
+  end;
+  perform pg_temp.login(ceo);
+  begin
+    perform save_policy(null, 'T Travel', 'money', null, 'Book trains.', 't-missing.pdf');
+    raise exception 'FAIL: saved a missing PDF';
+  exception when others then
+    assert sqlerrm = 'PDF not found', 'missing pdf: ' || sqlerrm;
+  end;
+  assert save_policy(null, 'T Travel!', 'money', null, 'Book trains.', 't-a.pdf') = 't-travel', 'slug from title';
+  assert save_policy(null, 'T Travel', 'money', null, 'Other.', null) = 't-travel-2', 'slug made unique';
+  perform save_policy('t-travel', 'T Travel', 'money', null, 'Book trains.', 't-b.pdf');
+  assert (select version from policies where slug = 't-travel') = 2, 'new pdf bumps version';
+  assert (select pdf_path from policy_versions where slug = 't-travel' and version = 1) = 't-a.pdf', 'v1 keeps its pdf';
+  assert (select pdf_path from policy_versions where slug = 't-travel' and version = 2) = 't-b.pdf', 'v2 has new pdf';
+  reset role;
+
+  -- 59. audit log (0018): an admin change is recorded with who made it; only HR reads the log
+  perform pg_temp.login(ceo);
+  update offices set radius_m = radius_m + 1 where id = (select id from offices order by name limit 1);
+  assert exists (select 1 from audit_log where table_name = 'offices' and action = 'update' and actor_id = ceo
+                 and changes ? 'radius_m' and not changes ? 'name'), 'office change logged with only the changed column';
+  perform pg_temp.login(dev);
+  set local role authenticated;
+  assert not exists (select 1 from audit_log), 'employee cannot read the audit log';
+  reset role;
+
+  -- 60. profile change requests (0019): the employee asks, HR is notified and decides, approval updates the row
+  perform pg_temp.login(dev);
+  begin
+    perform request_profile_change('birthday', '31-12');
+    raise exception 'FAIL: bad birthday accepted';
+  exception when others then
+    assert sqlerrm = 'Birthday must be MM-DD', 'bad birthday: ' || sqlerrm;
+  end;
+  begin
+    perform request_profile_change('role', 'super_admin');
+    raise exception 'FAIL: role change requested';
+  exception when others then
+    assert sqlerrm = 'This detail cannot be changed here', 'role change: ' || sqlerrm;
+  end;
+  perform request_profile_change('designation', 'T First Title');
+  qid := (request_profile_change('designation', 'T Senior Dev')).id; -- replaces the first
+  assert (select count(*) from profile_changes where employee_id = dev and status = 'pending') = 1, 'one pending per detail';
+  assert exists (select 1 from notifications where employee_id = ceo and link = '/profile-changes'), 'HR notified';
+  begin
+    perform decide_profile_change(qid, true);
+    raise exception 'FAIL: employee approved own change';
+  exception when others then
+    assert sqlerrm = 'Only HR can review profile changes', 'employee decide: ' || sqlerrm;
+  end;
+  perform pg_temp.login(ceo);
+  perform decide_profile_change(qid, true);
+  assert (select designation from employees where id = dev) = 'T Senior Dev', 'approval updates the profile';
+  assert exists (select 1 from notifications where employee_id = dev and title = 'Profile change approved'), 'employee told';
+  begin
+    perform decide_profile_change(qid, false);
+    raise exception 'FAIL: decided twice';
+  exception when others then
+    assert sqlerrm = 'This change is no longer pending', 'decided twice: ' || sqlerrm;
+  end;
+  reset role;
+
+  -- 0021: Google sign-in only for active @venxr.tech employees.
   insert into auth.users (id, email) values ('00000000-0000-0000-0000-0000000000a9', 't-g@venxr.tech');
   insert into employees (id, email, full_name) values ('00000000-0000-0000-0000-0000000000a9', 't-g@venxr.tech', 'T Google');
   insert into auth.identities (provider_id, user_id, identity_data, provider, last_sign_in_at, created_at, updated_at)

@@ -5,7 +5,7 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
 
 import {
-  Body, Button, Chip, Empty, ErrorText, Hero, HeroButton, IconTile, Loading, Mark, Screen, Section, s as ui,
+  Body, Button, Chip, Empty, ErrorText, Hero, HeroButton, IconTile, Loading, Logo, Mark, Screen, Section, s as ui,
 } from '../../components/ui';
 import { useMe } from '../../lib/auth';
 import { greeting, hmm, longDateLabel, minutesBetween, timeIst, todayIst } from '../../lib/format';
@@ -109,8 +109,7 @@ export default function Home() {
     <Hero overlap>
       <View style={st.brandRow}>
         <View style={st.brand}>
-          <Mark size={22} color={colors.white} opacity={1} />
-          <Text style={st.brandText}>venxr</Text>
+          <Logo height={24} />
         </View>
         <HeroButton icon={Bell} label={`Notifications, ${unread} unread`} count={unread} onPress={() => router.push('/notifications')} />
       </View>

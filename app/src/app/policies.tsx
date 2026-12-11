@@ -3,7 +3,8 @@ import { AlertTriangle, CalendarDays, ChevronRight, FileText, Laptop, Lock, Rece
 import { useState } from 'react';
 import { Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
-import { Chip, Empty, ErrorText, Hero, IconTile, Loading, Screen, s as ui } from '../components/ui';
+import { Button, Chip, Empty, ErrorText, Hero, IconTile, Loading, Screen, s as ui } from '../components/ui';
+import { useMe } from '../lib/auth';
 import { dateLabel } from '../lib/format';
 import { useMyPolicyReads, usePolicies } from '../lib/queries';
 import { errorMessage } from '../lib/supabase';
@@ -29,6 +30,7 @@ function iconFor(p: Row): { icon: typeof FileText; tint: keyof typeof tints } {
 
 // M6 policy centre (design "16 - Policy centre"): search, category chips, New/Read per person.
 export default function Policies() {
+  const me = useMe();
   const q = usePolicies();
   const reads = useMyPolicyReads();
   const [cat, setCat] = useState<'all' | PolicyCategory>('all');
@@ -65,6 +67,8 @@ export default function Policies() {
           );
         })}
       </View>
+
+      {(me.role === 'admin' || me.role === 'super_admin') && <Button label="Add policy" onPress={() => router.push('/policy-edit')} />}
 
       {unread.length > 0 && (
         <Pressable onPress={() => router.push(`/policy/${unread[0].slug}`)} accessibilityRole="button" style={st.banner}>

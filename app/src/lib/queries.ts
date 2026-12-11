@@ -6,7 +6,7 @@ import { todayIst } from './format';
 import { supabase } from './supabase';
 import type {
   Appraisal, AppraisalCycle, AttentionKind, AttentionRow, Attendance, Badge, BadgeAward, Feedback, OneOnOne, PeerFeedbackRow, PeerRequest, BadgeIconName, DayPart, Employee, Expense, ExpenseCategory, Holiday,
-  Goal, GoalUpdate, LeaveBalance, LeaveType, OrgPerson, Policy, PolicyRead, PolicyVersion,
+  Goal, GoalUpdate, LeaveBalance, LeaveType, Office, OrgPerson, Policy, PolicyCategory, PolicyRead, PolicyVersion,
   Notification, Regularisation, ReqKind, Request, TeamRow, WfhBalance,
 } from './types';
 
@@ -237,6 +237,21 @@ export function useTeamUpcoming() {
   });
 }
 
+// Team calendar (M2.4): others' pending and approved leave/WFH overlapping a date range. RLS limits rows to the
+// caller's reporting chain (HR: everyone); menstrual WFH shows as ordinary WFH because its marker table is private.
+export function useTeamRequestsInRange(from: string, to: string, enabled = true) {
+  const me = useMe();
+  return useQuery({
+    queryKey: ['requests', 'team-range', me.id, from, to],
+    enabled,
+    queryFn: () =>
+      unwrap<Request[]>(
+        supabase.from('requests').select(REQUEST_SELECT).in('status', ['pending', 'approved']).neq('employee_id', me.id)
+          .lte('start_date', to).gte('end_date', from).order('start_date'),
+      ),
+  });
+}
+
 export function useRequest(id: string) {
   return useQuery({
     queryKey: ['requests', 'one', id],
@@ -320,6 +335,49 @@ export function useLeaveTypes() {
     queryKey: ['leave_types'],
     queryFn: () => unwrap<LeaveType[]>(supabase.from('leave_types').select('*').order('name')),
     staleTime: Infinity,
+  });
+}
+
+// ---------- M2.1: HR edits leave types and the shared pool (RLS leave_types_write / leave_pools_write: is_admin) ----------
+
+export function useLeavePools() {
+  return useQuery({
+    queryKey: ['leave_pools'],
+    queryFn: () => unwrap<{ name: string; yearly_quota: number }[]>(supabase.from('leave_pools').select('name, yearly_quota').order('name')),
+  });
+}
+
+function invalidateLeave(qc: ReturnType<typeof useQueryClient>) {
+  for (const k of ['leave_types', 'leave_pools', 'balances']) qc.invalidateQueries({ queryKey: [k] });
+}
+
+export function useSaveLeavePool() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { name: string; yearly_quota: number }) =>
+      unwrap(supabase.from('leave_pools').update({ yearly_quota: v.yearly_quota }).eq('name', v.name).select('name').single()),
+    onSuccess: () => invalidateLeave(qc),
+  });
+}
+
+// New type when id is missing.
+export function useSaveLeaveType() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...v }: Omit<LeaveType, 'id'> & { id?: string }) =>
+      id
+        ? unwrap(supabase.from('leave_types').update(v).eq('id', id).select('id').single())
+        : unwrap(supabase.from('leave_types').insert(v).select('id').single()),
+    onSuccess: () => invalidateLeave(qc),
+  });
+}
+
+// Refused by the database once the type has requests or balances (foreign keys).
+export function useDeleteLeaveType() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => unwrap(supabase.from('leave_types').delete().eq('id', id).select('id').single()),
+    onSuccess: () => invalidateLeave(qc),
   });
 }
 
@@ -430,6 +488,125 @@ export function useHasReports() {
   });
 }
 
+// ---------- M0.3: profile photos (0016) and HR-edited details ----------
+
+// employees.photo_url holds a path in the public `avatars` bucket (older rows may hold a full URL).
+export function photoUri(photoUrl: string | null): string | null {
+  if (!photoUrl) return null;
+  return photoUrl.startsWith('http') ? photoUrl : supabase.storage.from('avatars').getPublicUrl(photoUrl).data.publicUrl;
+}
+
+// Uploads to avatars/<me>/<random>.jpg, saves it through set_my_photo (which checks ownership), then removes the old file.
+// uri null removes the photo.
+export function useSetMyPhoto() {
+  const me = useMe();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (uri: string | null) => {
+      let path: string | null = null;
+      if (uri) {
+        path = `${me.id}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}.jpg`;
+        const { error } = await supabase.storage.from('avatars').upload(path, await new File(uri).bytes(), { contentType: 'image/jpeg' });
+        if (error) throw error;
+      }
+      await unwrap(supabase.rpc('set_my_photo', { p_path: path }));
+      if (me.photo_url && !me.photo_url.startsWith('http')) await supabase.storage.from('avatars').remove([me.photo_url]);
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['employee', me.id] }),
+  });
+}
+
+// HR only (RLS employees_update: is_admin).
+export function useSaveEmployeeDetails() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...v }: { id: string; designation: string | null; department: string | null; joined_on: string | null }) =>
+      unwrap(supabase.from('employees').update(v).eq('id', id).select('id').single()),
+    onSuccess: (_d, v) => {
+      for (const k of [['employee', v.id], ['org'], ['directory']]) qc.invalidateQueries({ queryKey: k });
+    },
+  });
+}
+
+// ---------- M0.5: profile change requests (0019; RLS: own or HR) ----------
+
+export type ProfileField = 'full_name' | 'designation' | 'department' | 'birthday';
+export type ProfileChange = {
+  id: string; employee_id: string; field: ProfileField; old_value: string | null; new_value: string | null;
+  status: 'pending' | 'approved' | 'rejected' | 'cancelled'; created_at: string; employee?: { full_name: string } | null;
+};
+
+export function useMyProfileChanges() {
+  const me = useMe();
+  return useQuery({
+    queryKey: ['profile_changes', 'mine', me.id],
+    queryFn: () => unwrap<ProfileChange[]>(
+      supabase.from('profile_changes').select('*').eq('employee_id', me.id).order('created_at', { ascending: false }).limit(20)),
+  });
+}
+
+export function useProfileChangesToReview() {
+  const me = useMe();
+  return useQuery({
+    queryKey: ['profile_changes', 'review', me.id],
+    queryFn: () => unwrap<ProfileChange[]>(
+      supabase.from('profile_changes').select('*, employee:employees!profile_changes_employee_id_fkey(full_name)')
+        .eq('status', 'pending').neq('employee_id', me.id).order('created_at')),
+  });
+}
+
+export const useRequestProfileChange = () =>
+  useRpcMutation((v: { field: ProfileField; value: string }) =>
+    supabase.rpc('request_profile_change', { p_field: v.field, p_value: v.value }), ['profile_changes']);
+
+export const useDecideProfileChange = () =>
+  useRpcMutation((v: { id: string; approve: boolean }) =>
+    supabase.rpc('decide_profile_change', { p_id: v.id, p_approve: v.approve }), ['profile_changes', 'employee', 'directory', 'org']);
+
+// ---------- M0.6: audit log (0018; RLS: HR only) ----------
+
+export type AuditEntry = {
+  id: number; at: string; actor_id: string | null; action: 'insert' | 'update' | 'delete'; table_name: string;
+  row_id: string | null; changes: unknown; actor: { full_name: string } | null;
+};
+
+export function useAuditLog() {
+  return useQuery({
+    queryKey: ['audit'],
+    queryFn: () => unwrap<AuditEntry[]>(
+      supabase.from('audit_log').select('*, actor:employees!audit_log_actor_id_fkey(full_name)').order('at', { ascending: false }).limit(200)),
+  });
+}
+
+// ---------- M1: office geofences (super-admin writes, RLS offices_write) ----------
+
+export function useOffices() {
+  return useQuery({
+    queryKey: ['offices'],
+    queryFn: () => unwrap<Office[]>(supabase.from('offices').select('id, name, lat, lng, radius_m').order('name')),
+  });
+}
+
+// New office when id is missing. .select().single() turns an RLS-filtered no-op into an error.
+export function useSaveOffice() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...v }: Omit<Office, 'id'> & { id?: string }) =>
+      id
+        ? unwrap(supabase.from('offices').update(v).eq('id', id).select('id').single())
+        : unwrap(supabase.from('offices').insert(v).select('id').single()),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['offices'] }),
+  });
+}
+
+export function useDeleteOffice() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => unwrap(supabase.from('offices').delete().eq('id', id).select('id').single()),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['offices'] }),
+  });
+}
+
 // ---------- M7: org chart ----------
 
 export function useOrg() {
@@ -489,6 +666,21 @@ export function useBadgeFeed() {
   });
 }
 
+// M4.5: awards given this month (IST), for the leaderboard. Company-wide, like the feed.
+export function useBadgesThisMonth() {
+  const month = todayIst().slice(0, 7);
+  const [y, m] = month.split('-').map(Number);
+  const next = new Date(Date.UTC(y, m, 1)).toISOString().slice(0, 7);
+  return useQuery({
+    queryKey: ['badges', 'month', month],
+    queryFn: () =>
+      unwrap<BadgeAward[]>(
+        supabase.from('badge_awards').select(AWARD_SELECT)
+          .eq('status', 'awarded').gte('created_at', `${month}-01T00:00:00+05:30`).lt('created_at', `${next}-01T00:00:00+05:30`),
+      ),
+  });
+}
+
 // Open nominations the caller may decide. RLS already limits rows to own, HR and the nominee's manager chain.
 export function useNominationsToDecide() {
   const me = useMe();
@@ -505,6 +697,7 @@ export function useNominationsToDecide() {
 export function useEmployeeBadges(employeeId: string) {
   return useQuery({
     queryKey: ['badges', 'of', employeeId],
+    enabled: Boolean(employeeId),
     queryFn: () =>
       unwrap<BadgeAward[]>(
         supabase.from('badge_awards').select(AWARD_SELECT).eq('employee_id', employeeId).eq('status', 'awarded')
@@ -821,13 +1014,14 @@ export function usePolicies() {
   return useQuery({
     queryKey: ['policies', 'list'],
     queryFn: () => unwrap<Omit<Policy, 'body'>[]>(
-      supabase.from('policies').select('slug, title, category, version, effective_date, updated_at').order('title')),
+      supabase.from('policies').select('slug, title, category, version, effective_date, updated_at, pdf_path').order('title')),
   });
 }
 
 export function usePolicy(slug: string) {
   return useQuery({
     queryKey: ['policies', 'one', slug],
+    enabled: Boolean(slug),
     queryFn: () => unwrap<Policy>(supabase.from('policies').select('*').eq('slug', slug).single()),
   });
 }
@@ -846,6 +1040,45 @@ export function useMyPolicyReads() {
   return useQuery({
     queryKey: ['policies', 'reads', me.id],
     queryFn: () => unwrap<PolicyRead[]>(supabase.from('policy_reads').select('slug, version').eq('employee_id', me.id)),
+  });
+}
+
+// M6.1: HR adds (slug null) or edits a policy. A picked PDF is uploaded first; save_policy checks it exists.
+export function useSavePolicy() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: {
+      slug: string | null; title: string; category: PolicyCategory; effective_date: string; body: string;
+      pdf_path: string | null; pdf: File | null;
+    }) => {
+      let path = v.pdf_path;
+      if (v.pdf) {
+        path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.pdf`;
+        const { error } = await supabase.storage.from('policies').upload(path, await v.pdf.bytes(), { contentType: 'application/pdf' });
+        if (error) throw error;
+      }
+      return unwrap<string>(supabase.rpc('save_policy', {
+        p_slug: v.slug, p_title: v.title, p_category: v.category, p_effective_date: v.effective_date, p_body: v.body, p_pdf_path: path,
+      }));
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['policies'] }),
+  });
+}
+
+// A 10-minute link to a policy PDF (private bucket; RLS: anyone signed in).
+export async function policyPdfUrl(path: string): Promise<string> {
+  const { data, error } = await supabase.storage.from('policies').createSignedUrl(path, 600);
+  if (error) throw error;
+  return data.signedUrl;
+}
+
+// HR (RLS policy_reads: own or admin): who confirmed reading which version of a policy.
+export function usePolicyReaders(slug: string, enabled: boolean) {
+  return useQuery({
+    queryKey: ['policies', 'readers', slug],
+    enabled,
+    queryFn: () => unwrap<{ employee_id: string; version: number; read_at: string }[]>(
+      supabase.from('policy_reads').select('employee_id, version, read_at').eq('slug', slug)),
   });
 }
 

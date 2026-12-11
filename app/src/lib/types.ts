@@ -11,6 +11,9 @@ export type Employee = {
   birthday: string | null; // 'MM-DD' (0006), optional
 };
 
+// M1 office geofence: check-in is allowed within radius_m (+ GPS accuracy leeway) of any office.
+export type Office = { id: string; name: string; lat: number; lng: number; radius_m: number };
+
 // M7 org chart: the directory with reporting lines.
 export type OrgPerson = Pick<Employee, 'id' | 'full_name' | 'designation' | 'department' | 'manager_id' | 'role'>;
 
@@ -128,6 +131,7 @@ export type Feedback = {
 export type PolicyCategory = 'time_off' | 'money' | 'conduct';
 export type Policy = {
   slug: string; title: string; body: string; category: PolicyCategory; version: number; effective_date: string; updated_at: string;
+  pdf_path: string | null; // in the private `policies` bucket (0017)
 };
 export type PolicyVersion = { slug: string; version: number; effective_date: string; created_at: string };
 export type PolicyRead = { slug: string; version: number };

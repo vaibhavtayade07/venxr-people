@@ -2,7 +2,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { colors, fonts, space } from '../theme';
-import { Mark } from './ui';
+import { Logo, Mark } from './ui';
 
 const FEATURES = [
   { label: 'Check in', dot: colors.emerald },
@@ -19,8 +19,7 @@ export function AuthHero({ title, highlight, features = true }: { title: string;
       <Mark size={280} opacity={0.16} style={{ position: 'absolute', right: -70, top: -50 }} />
       <Mark size={120} color={colors.peach} opacity={0.22} style={{ position: 'absolute', left: -30, bottom: -40 }} />
       <View style={st.logo}>
-        <Mark size={26} color={colors.white} opacity={1} />
-        <Text style={st.logoText}>venxr</Text>
+        <Logo height={28} />
       </View>
       <Text style={st.eyebrow}>VENXR PEOPLE</Text>
       <Text style={st.h1} accessibilityRole="header">

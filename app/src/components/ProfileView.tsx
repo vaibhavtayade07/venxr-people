@@ -2,7 +2,7 @@ import { router } from 'expo-router';
 import { Image, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { dateLabel, initials } from '../lib/format';
-import { useEmployee, useEmployeeBadges } from '../lib/queries';
+import { photoUri, useEmployee, useEmployeeBadges } from '../lib/queries';
 import type { Employee } from '../lib/types';
 import { colors, fonts, radius, shadow, space } from '../theme';
 import { BadgeIcon } from './BadgeIcon';
@@ -15,7 +15,7 @@ export function ProfileHero({ employee: e, right, underHeader }: { employee: Emp
   return (
     <Hero overlap underHeader={underHeader}>
       <View style={st.head}>
-        {e.photo_url ? <Image source={{ uri: e.photo_url }} style={st.avatar} accessibilityIgnoresInvertColors /> : (
+        {e.photo_url ? <Image source={{ uri: photoUri(e.photo_url)! }} style={st.avatar} accessibilityIgnoresInvertColors /> : (
           <View style={[st.avatar, st.initials]}><Text style={st.initialsText}>{initials(e.full_name)}</Text></View>
         )}
         <View style={{ flex: 1 }}>
