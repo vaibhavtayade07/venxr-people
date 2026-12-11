@@ -501,6 +501,18 @@ export function useHasReports() {
 
 // ---------- M0.3: profile photos (0016) and HR-edited details ----------
 
+// Everyone's photo link by employee id, for avatars in lists (team, org chart, approvals).
+export function useAvatars() {
+  return useQuery({
+    queryKey: ['avatars'],
+    staleTime: 5 * 60_000,
+    queryFn: async () => new Map(
+      (await unwrap<{ id: string; photo_url: string | null }[]>(supabase.from('employees').select('id, photo_url').not('photo_url', 'is', null)))
+        .map((e) => [e.id, photoUri(e.photo_url)!]),
+    ),
+  });
+}
+
 // employees.photo_url holds a path in the public `avatars` bucket (older rows may hold a full URL).
 export function photoUri(photoUrl: string | null): string | null {
   if (!photoUrl) return null;
@@ -523,7 +535,7 @@ export function useSetMyPhoto() {
       await unwrap(supabase.rpc('set_my_photo', { p_path: path }));
       if (me.photo_url && !me.photo_url.startsWith('http')) await supabase.storage.from('avatars').remove([me.photo_url]);
     },
-    onSuccess: () => qc.invalidateQueries({ queryKey: ['employee', me.id] }),
+    onSuccess: () => { qc.invalidateQueries({ queryKey: ['employee', me.id] }); qc.invalidateQueries({ queryKey: ['avatars'] }); },
   });
 }
 

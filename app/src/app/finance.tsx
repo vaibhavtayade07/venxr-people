@@ -7,11 +7,12 @@ import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import { ExpenseRow, expenseRef } from '../components/ExpenseBits';
 import { Body, Button, Empty, ErrorText, Field, Loading, Screen, Segmented, s as ui } from '../components/ui';
 import { isManagerOrAdmin, useMe } from '../lib/auth';
-import { dateLabel, inr, initials, todayIst } from '../lib/format';
+import { dateLabel, inr, todayIst } from '../lib/format';
 import { useFinanceExpenses, useHasReports, usePayClaims, useSendBackClaim } from '../lib/queries';
 import { errorMessage } from '../lib/supabase';
 import type { Expense } from '../lib/types';
 import { colors, fonts, radius, space, tints } from '../theme';
+import { Avatar } from '../components/Avatar';
 
 type Tab = 'pay' | 'managers' | 'paid' | 'rejected';
 
@@ -172,7 +173,7 @@ function PayCard({ e, on, toggle, onPay, paying }: {
         <Pressable onPress={toggle} accessibilityRole="checkbox" accessibilityState={{ checked: on }} hitSlop={8}>
           <Box color={colors.navy} size={22} strokeWidth={2} />
         </Pressable>
-        <View style={st.avatar}><Text style={st.avatarText}>{initials(e.employee?.full_name ?? '')}</Text></View>
+        <Avatar id={e.employee_id} name={e.employee?.full_name ?? ''} style={st.avatar} textStyle={st.avatarText} />
         <View style={{ flex: 1 }}>
           <Text style={st.name}>{e.employee?.full_name}</Text>
           <Text style={st.sub}>{e.kind === 'advance' ? 'Advance · ' : ''}{e.category} · {dateLabel(e.spent_on)} · {expenseRef(e)}</Text>

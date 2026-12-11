@@ -5,11 +5,12 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { HomeCalendar } from '../../components/HomeCalendar';
 import { Button, Chip, Empty, ErrorText, Hero, HeroButton, Loading, Screen, Section, StatusChip, s as ui } from '../../components/ui';
-import { dateLabel, initials, longDateLabel, rangeLabel, timeIst, todayIst } from '../../lib/format';
+import { dateLabel, longDateLabel, rangeLabel, timeIst, todayIst } from '../../lib/format';
 import { useNudge, useTeamAttendance, useTeamAttention, useTeamUpcoming } from '../../lib/queries';
 import type { AttentionRow } from '../../lib/types';
 import { errorMessage } from '../../lib/supabase';
 import { colors, fonts, radius, tints } from '../../theme';
+import { Avatar } from '../../components/Avatar';
 
 export default function Team() {
   const today = useTeamAttendance(todayIst());
@@ -57,7 +58,7 @@ export default function Team() {
             <Pressable key={p.employee_id} onPress={() => router.push(`/profile/${p.employee_id}`)} accessibilityRole="button"
               style={({ pressed }) => pressed && { opacity: 0.6 }}>
               <View style={[st.person, i === people.length - 1 && { borderBottomWidth: 0 }]}>
-                <View style={st.avatar}><Text style={st.avatarText}>{initials(p.full_name)}</Text></View>
+                <Avatar id={p.employee_id} name={p.full_name} style={st.avatar} textStyle={st.avatarText} />
                 <View style={{ flex: 1 }}>
                   <Text style={st.name}>{p.full_name}</Text>
                   <Text style={st.sub}>
@@ -129,7 +130,7 @@ function NeedsAttention({ rows }: { rows: AttentionRow[] }) {
       <View style={[ui.card, { paddingVertical: 4 }]}>
         {rows.map((a, i) => (
           <View key={key(a) + a.work_date} style={[st.person, i === rows.length - 1 && { borderBottomWidth: 0 }]}>
-            <View style={st.avatar}><Text style={st.avatarText}>{initials(a.full_name)}</Text></View>
+            <Avatar id={a.employee_id} name={a.full_name} style={st.avatar} textStyle={st.avatarText} />
             <View style={{ flex: 1, gap: 4 }}>
               <Text style={st.name}>{a.full_name}</Text>
               <Text style={st.sub}>{attentionLine(a)}</Text>

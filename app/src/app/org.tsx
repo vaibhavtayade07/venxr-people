@@ -5,11 +5,11 @@ import { Alert, Pressable, StyleSheet, Text, TextInput, View } from 'react-nativ
 
 import { Button, Card, Empty, ErrorText, Hero, Loading, Screen } from '../components/ui';
 import { useMe } from '../lib/auth';
-import { initials } from '../lib/format';
 import { useOrg, useSetManager } from '../lib/queries';
 import { errorMessage } from '../lib/supabase';
 import type { OrgPerson } from '../lib/types';
 import { colors, fonts, radius, space } from '../theme';
+import { Avatar } from '../components/Avatar';
 
 // M7 org chart (PRD §10). Views: Everyone (the whole organisation as one tree; HR opens here), Drill-down
 // (managers above, the focused person, direct reports below), Departments and Teams (by manager).
@@ -125,7 +125,7 @@ export default function OrgChart() {
           ))}
 
           <Pressable onPress={() => open(focus.id)} accessibilityRole="button" style={st.focus} accessibilityLabel={`${focus.full_name}, ${focus.designation ?? ''}, ${reports.length} direct reports`}>
-            <View style={st.bigAvatar}><Text style={st.bigAvatarText}>{initials(focus.full_name)}</Text></View>
+            <Avatar id={focus.id} name={focus.full_name} style={st.bigAvatar} textStyle={st.bigAvatarText} />
             <Text style={st.focusName}>{focus.full_name}{focus.id === me.id ? ' (you)' : ''}</Text>
             <Text style={st.focusSub}>{[focus.designation, focus.department].filter(Boolean).join(' · ') || '—'}</Text>
             <Text style={st.focusSub}>
@@ -203,7 +203,7 @@ function PersonRow({ p, reports, you, onPress, onDrill }: {
     <View style={st.row}>
       <Pressable onPress={onPress} style={({ pressed }) => [st.rowMain, pressed && { opacity: 0.7 }]} accessibilityRole="button"
         accessibilityLabel={`${p.full_name}${sub ? `, ${sub}` : ''}`}>
-        <View style={st.avatar}><Text style={st.avatarText}>{initials(p.full_name)}</Text></View>
+        <Avatar id={p.id} name={p.full_name} style={st.avatar} textStyle={st.avatarText} />
         <View style={{ flex: 1 }}>
           <Text style={st.name} numberOfLines={1}>{p.full_name}{you ? ' (you)' : ''}</Text>
           {sub ? <Text style={st.muted} numberOfLines={1}>{sub}</Text> : null}

@@ -4,7 +4,7 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { limitNote } from '../../components/ExpenseBits';
 import { Body, Button, Chip, Empty, ErrorText, Field, Hero, Loading, Screen, Segmented } from '../../components/ui';
-import { dateLabel, inr, initials, rangeLabel, timeIst } from '../../lib/format';
+import { dateLabel, inr, rangeLabel, timeIst } from '../../lib/format';
 import { useMe } from '../../lib/auth';
 import {
   LONG_LEAVE_DAYS, useBalances, useDecideClaim, useDecideRegularisation, useDecideRequest, useEmployee, useExpenseCategories,
@@ -13,6 +13,7 @@ import {
 import { errorMessage } from '../../lib/supabase';
 import type { Expense, Regularisation, Request } from '../../lib/types';
 import { colors, fonts, radius, space, tints } from '../../theme';
+import { Avatar } from '../../components/Avatar';
 
 type Filter = 'all' | 'leave' | 'wfh' | 'exp' | 'fix';
 const PART = { full: 'full day', first_half: '1st half', second_half: '2nd half' } as const;
@@ -82,7 +83,7 @@ function Shell({ name, when, chip, reason, extra, onDecide, pending, employeeId,
   return (
     <View style={st.card}>
       <Pressable onPress={() => router.push(`/profile/${employeeId}`)} accessibilityRole="button" style={st.head}>
-        <View style={st.avatar}><Text style={st.avatarText}>{initials(name)}</Text></View>
+        <Avatar id={employeeId} name={name} style={st.avatar} textStyle={st.avatarText} />
         <View style={{ flex: 1 }}>
           <Text style={st.name}>{name}</Text>
           <Text style={st.when}>{when}</Text>
