@@ -35,6 +35,8 @@ declare
   other uuid := '00000000-0000-0000-0000-0000000000a4';
   qn    bigint;
   qid   uuid;
+  yr    int;
+  before numeric;
   lt    uuid := (select id from leave_types where name = 'T Casual');
   nextmon date := ist_today() + (8 - extract(isodow from ist_today())::int);  -- next Monday
   r requests;
@@ -957,6 +959,27 @@ begin
   exception when others then
     assert sqlerrm = 'This change is no longer pending', 'decided twice: ' || sqlerrm;
   end;
+  reset role;
+
+  -- 61. carry-forward (0020): HR carries unused days, capped by carry_max, and they add to next year's balance
+  update leave_types set carry_max = 1 where id = lt;
+  yr := extract(year from ist_today())::int;
+  perform pg_temp.login(dev);
+  begin
+    perform carry_forward_leave(yr);
+    raise exception 'FAIL: employee carried leave forward';
+  exception when others then
+    assert sqlerrm = 'Only HR can carry leave forward', 'employee carry: ' || sqlerrm;
+  end;
+  perform pg_temp.login(ceo);
+  before := leave_left(other, lt, yr + 1);
+  perform carry_forward_leave(yr);
+  perform carry_forward_leave(yr); -- running again gives the same numbers
+  assert (select days from leave_carry where employee_id = other and bucket = lt::text and year = yr + 1)
+       = least(1, greatest(0, 2 - coalesce((select sum(used) from leave_balances where employee_id = other and leave_type_id = lt and year = yr), 0))),
+         'unused days carried, capped at carry_max';
+  assert leave_left(other, lt, yr + 1) = before + (select days from leave_carry where employee_id = other and bucket = lt::text and year = yr + 1),
+         'carried days add to next year';
   reset role;
 
   raise notice 'ALL TESTS PASSED';
