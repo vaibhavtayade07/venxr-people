@@ -31,6 +31,11 @@ export default function MyProfile() {
           <Body style={ui.rowLabel}>Company holidays</Body><Body muted>View</Body>
         </Row>
         {(me.role === 'super_admin' || me.role === 'admin') && (
+          <Row onPress={() => router.push('/leave-types')}>
+            <Body style={ui.rowLabel}>Leave types</Body><Body muted>Yearly balances</Body>
+          </Row>
+        )}
+        {(me.role === 'super_admin' || me.role === 'admin') && (
           <Row onPress={() => router.push('/offices')}>
             <Body style={ui.rowLabel}>Office locations</Body><Body muted>{me.role === 'super_admin' ? 'Check-in radius' : 'View'}</Body>
           </Row>

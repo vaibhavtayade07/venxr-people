@@ -323,6 +323,49 @@ export function useLeaveTypes() {
   });
 }
 
+// ---------- M2.1: HR edits leave types and the shared pool (RLS leave_types_write / leave_pools_write: is_admin) ----------
+
+export function useLeavePools() {
+  return useQuery({
+    queryKey: ['leave_pools'],
+    queryFn: () => unwrap<{ name: string; yearly_quota: number }[]>(supabase.from('leave_pools').select('name, yearly_quota').order('name')),
+  });
+}
+
+function invalidateLeave(qc: ReturnType<typeof useQueryClient>) {
+  for (const k of ['leave_types', 'leave_pools', 'balances']) qc.invalidateQueries({ queryKey: [k] });
+}
+
+export function useSaveLeavePool() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { name: string; yearly_quota: number }) =>
+      unwrap(supabase.from('leave_pools').update({ yearly_quota: v.yearly_quota }).eq('name', v.name).select('name').single()),
+    onSuccess: () => invalidateLeave(qc),
+  });
+}
+
+// New type when id is missing.
+export function useSaveLeaveType() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ id, ...v }: Omit<LeaveType, 'id'> & { id?: string }) =>
+      id
+        ? unwrap(supabase.from('leave_types').update(v).eq('id', id).select('id').single())
+        : unwrap(supabase.from('leave_types').insert(v).select('id').single()),
+    onSuccess: () => invalidateLeave(qc),
+  });
+}
+
+// Refused by the database once the type has requests or balances (foreign keys).
+export function useDeleteLeaveType() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (id: string) => unwrap(supabase.from('leave_types').delete().eq('id', id).select('id').single()),
+    onSuccess: () => invalidateLeave(qc),
+  });
+}
+
 // One bucket per leave pool (0007: "Regular leave", 24 days shared) and per un-pooled type (e.g. Mental health).
 export type Bucket = {
   key: string; name: string; quota: number; used: number; pending: number; available: number; isPrivate: boolean;
