@@ -53,7 +53,7 @@ export function HomeCalendar({ team = false }: { team?: boolean }) {
     const who = team ? `${r.employee?.full_name.split(' ')[0] ?? ''} · ` : '';
     items.push({ key: r.id, href: `/request/${r.id}`, start: r.start_date, end: r.end_date, kind, pending: r.status === 'pending', title: who + name + half });
   }
-  for (const b of birthdays.data ?? []) {
+  for (const b of birthdays?.data ?? []) {
     const d = `${y}-${b.birthday}`;
     if (d <= last) items.push({ key: `b${b.id}`, href: `/profile/${b.id}`, start: d, end: d, kind: 'birthday', pending: false, title: `${b.full_name.split(' ')[0]}'s birthday` });
   }
