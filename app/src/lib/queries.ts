@@ -811,3 +811,24 @@ export function useMyPolicyReads() {
 }
 
 export const useMarkPolicyRead = () => useRpcMutation((slug: string) => supabase.rpc('mark_policy_read', { p_slug: slug }), ['policies']);
+
+// Menstrual WFH eligibility (0004 employee_private). RLS: the person and HR read it; only HR writes it.
+export function useMenstrualEligible(employeeId: string) {
+  return useQuery({
+    queryKey: ['employee_private', employeeId],
+    queryFn: async () => (await unwrap<{ gender: string | null } | null>(
+      supabase.from('employee_private').select('gender').eq('employee_id', employeeId).maybeSingle()))?.gender === 'female',
+  });
+}
+
+export function useSetMenstrualEligible() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (v: { employeeId: string; on: boolean }) =>
+      unwrap(supabase.from('employee_private').upsert({ employee_id: v.employeeId, gender: v.on ? 'female' : null }).select().single()),
+    onSuccess: (_d, v) => {
+      qc.invalidateQueries({ queryKey: ['employee_private', v.employeeId] });
+      qc.invalidateQueries({ queryKey: ['requests', 'wfh-balance'] });
+    },
+  });
+}
