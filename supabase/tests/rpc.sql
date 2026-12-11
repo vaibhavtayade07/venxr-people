@@ -912,6 +912,16 @@ begin
   assert (select pdf_path from policy_versions where slug = 't-travel' and version = 2) = 't-b.pdf', 'v2 has new pdf';
   reset role;
 
+  -- 59. audit log (0018): an admin change is recorded with who made it; only HR reads the log
+  perform pg_temp.login(ceo);
+  update offices set radius_m = radius_m + 1 where id = (select id from offices order by name limit 1);
+  assert exists (select 1 from audit_log where table_name = 'offices' and action = 'update' and actor_id = ceo
+                 and changes ? 'radius_m' and not changes ? 'name'), 'office change logged with only the changed column';
+  perform pg_temp.login(dev);
+  set local role authenticated;
+  assert not exists (select 1 from audit_log), 'employee cannot read the audit log';
+  reset role;
+
   raise notice 'ALL TESTS PASSED';
 end $$;
 
