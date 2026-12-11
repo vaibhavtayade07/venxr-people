@@ -1,12 +1,12 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { CheckCircle2, History, MessageCircleQuestion } from 'lucide-react-native';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { PolicyText } from '../../components/PolicyText';
 import { Body, Button, Card, Chip, ErrorText, Hero, Loading, Screen } from '../../components/ui';
 import { useMe } from '../../lib/auth';
 import { dateLabel } from '../../lib/format';
-import { useDirectory, useMarkPolicyRead, useMyPolicyReads, usePolicy, usePolicyReaders, usePolicyVersions } from '../../lib/queries';
+import { policyPdfUrl, useDirectory, useMarkPolicyRead, useMyPolicyReads, usePolicy, usePolicyReaders, usePolicyVersions } from '../../lib/queries';
 import { errorMessage } from '../../lib/supabase';
 import { colors, fonts, space, tints } from '../../theme';
 
@@ -38,6 +38,10 @@ export default function PolicyReader() {
         {p.version > 1 && <Chip label="Updated" tint="warning" />}
       </View>
 
+      {p.pdf_path && (
+        <Button label="Open PDF" variant="secondary"
+          onPress={() => policyPdfUrl(p.pdf_path!).then(Linking.openURL).catch((e) => Alert.alert('Could not open the PDF', errorMessage(e)))} />
+      )}
       <Card><PolicyText body={p.body} /></Card>
 
       {readVersion >= p.version ? (
@@ -49,6 +53,7 @@ export default function PolicyReader() {
         <Button label="I have read this policy" onPress={() => markRead.mutate(p.slug)} loading={markRead.isPending} />
       )}
       {isHr && <Readers slug={p.slug} version={p.version} />}
+      {isHr && <Button label="Edit policy" variant="secondary" onPress={() => router.push({ pathname: '/policy-edit', params: { slug: p.slug } })} />}
 
       <Pressable onPress={() => router.push('/policy-bot')} accessibilityRole="button" style={st.ask}>
         <MessageCircleQuestion color={colors.link} size={18} />

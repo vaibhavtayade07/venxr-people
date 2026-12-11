@@ -62,6 +62,7 @@ function Gate() {
         <Stack.Screen name="policies" options={{ headerShown: true, title: '' }} />
         <Stack.Screen name="org" options={{ headerShown: true, title: '' }} />
         <Stack.Screen name="offices" options={{ headerShown: true, title: '' }} />
+        <Stack.Screen name="policy-edit" options={{ headerShown: true, title: '' }} />
         <Stack.Screen name="leave-types" options={{ headerShown: true, title: '' }} />
         <Stack.Screen name="policy/[slug]" options={{ headerShown: true, title: '' }} />
         <Stack.Screen name="expense/new" options={{ headerShown: true, title: 'New expense' }} />

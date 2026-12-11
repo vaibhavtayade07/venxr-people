@@ -131,6 +131,7 @@ export type Feedback = {
 export type PolicyCategory = 'time_off' | 'money' | 'conduct';
 export type Policy = {
   slug: string; title: string; body: string; category: PolicyCategory; version: number; effective_date: string; updated_at: string;
+  pdf_path: string | null; // in the private `policies` bucket (0017)
 };
 export type PolicyVersion = { slug: string; version: number; effective_date: string; created_at: string };
 export type PolicyRead = { slug: string; version: number };

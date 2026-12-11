@@ -6,7 +6,7 @@ import { todayIst } from './format';
 import { supabase } from './supabase';
 import type {
   Appraisal, AppraisalCycle, AttentionKind, AttentionRow, Attendance, Badge, BadgeAward, Feedback, OneOnOne, PeerFeedbackRow, PeerRequest, BadgeIconName, DayPart, Employee, Expense, ExpenseCategory, Holiday,
-  Goal, GoalUpdate, LeaveBalance, LeaveType, Office, OrgPerson, Policy, PolicyRead, PolicyVersion,
+  Goal, GoalUpdate, LeaveBalance, LeaveType, Office, OrgPerson, Policy, PolicyCategory, PolicyRead, PolicyVersion,
   Notification, Regularisation, ReqKind, Request, TeamRow, WfhBalance,
 } from './types';
 
@@ -964,13 +964,14 @@ export function usePolicies() {
   return useQuery({
     queryKey: ['policies', 'list'],
     queryFn: () => unwrap<Omit<Policy, 'body'>[]>(
-      supabase.from('policies').select('slug, title, category, version, effective_date, updated_at').order('title')),
+      supabase.from('policies').select('slug, title, category, version, effective_date, updated_at, pdf_path').order('title')),
   });
 }
 
 export function usePolicy(slug: string) {
   return useQuery({
     queryKey: ['policies', 'one', slug],
+    enabled: Boolean(slug),
     queryFn: () => unwrap<Policy>(supabase.from('policies').select('*').eq('slug', slug).single()),
   });
 }
@@ -990,6 +991,35 @@ export function useMyPolicyReads() {
     queryKey: ['policies', 'reads', me.id],
     queryFn: () => unwrap<PolicyRead[]>(supabase.from('policy_reads').select('slug, version').eq('employee_id', me.id)),
   });
+}
+
+// M6.1: HR adds (slug null) or edits a policy. A picked PDF is uploaded first; save_policy checks it exists.
+export function useSavePolicy() {
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: async (v: {
+      slug: string | null; title: string; category: PolicyCategory; effective_date: string; body: string;
+      pdf_path: string | null; pdf: File | null;
+    }) => {
+      let path = v.pdf_path;
+      if (v.pdf) {
+        path = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}.pdf`;
+        const { error } = await supabase.storage.from('policies').upload(path, await v.pdf.bytes(), { contentType: 'application/pdf' });
+        if (error) throw error;
+      }
+      return unwrap<string>(supabase.rpc('save_policy', {
+        p_slug: v.slug, p_title: v.title, p_category: v.category, p_effective_date: v.effective_date, p_body: v.body, p_pdf_path: path,
+      }));
+    },
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['policies'] }),
+  });
+}
+
+// A 10-minute link to a policy PDF (private bucket; RLS: anyone signed in).
+export async function policyPdfUrl(path: string): Promise<string> {
+  const { data, error } = await supabase.storage.from('policies').createSignedUrl(path, 600);
+  if (error) throw error;
+  return data.signedUrl;
 }
 
 // HR (RLS policy_reads: own or admin): who confirmed reading which version of a policy.
