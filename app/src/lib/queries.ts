@@ -6,7 +6,7 @@ import { todayIst } from './format';
 import { supabase } from './supabase';
 import type {
   Appraisal, AppraisalCycle, AttentionKind, AttentionRow, Attendance, Badge, BadgeAward, Feedback, OneOnOne, PeerFeedbackRow, PeerRequest, BadgeIconName, DayPart, Employee, Expense, ExpenseCategory, Holiday,
-  Goal, GoalUpdate, LeaveBalance, LeaveType,
+  Goal, GoalUpdate, LeaveBalance, LeaveType, Policy, PolicyRead, PolicyVersion,
   Notification, Regularisation, ReqKind, Request, TeamRow, WfhBalance,
 } from './types';
 
@@ -775,3 +775,39 @@ export function useTeamGoals() {
       supabase.from('goals').select('*, employee:employees!goals_employee_id_fkey(full_name, department)').eq('status', 'agreed')),
   });
 }
+
+// ---------- M6 policy centre (0013) ----------
+
+export function usePolicies() {
+  return useQuery({
+    queryKey: ['policies', 'list'],
+    queryFn: () => unwrap<Omit<Policy, 'body'>[]>(
+      supabase.from('policies').select('slug, title, category, version, effective_date, updated_at').order('title')),
+  });
+}
+
+export function usePolicy(slug: string) {
+  return useQuery({
+    queryKey: ['policies', 'one', slug],
+    queryFn: () => unwrap<Policy>(supabase.from('policies').select('*').eq('slug', slug).single()),
+  });
+}
+
+export function usePolicyVersions(slug: string) {
+  return useQuery({
+    queryKey: ['policies', 'versions', slug],
+    queryFn: () => unwrap<PolicyVersion[]>(
+      supabase.from('policy_versions').select('slug, version, effective_date, created_at').eq('slug', slug).order('version', { ascending: false })),
+  });
+}
+
+// RLS: own rows only. A policy is unread when there is no row or the row is for an older version.
+export function useMyPolicyReads() {
+  const me = useMe();
+  return useQuery({
+    queryKey: ['policies', 'reads', me.id],
+    queryFn: () => unwrap<PolicyRead[]>(supabase.from('policy_reads').select('slug, version').eq('employee_id', me.id)),
+  });
+}
+
+export const useMarkPolicyRead = () => useRpcMutation((slug: string) => supabase.rpc('mark_policy_read', { p_slug: slug }), ['policies']);

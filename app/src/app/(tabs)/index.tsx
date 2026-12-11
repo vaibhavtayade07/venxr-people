@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { Award, Bell, CalendarDays, Clock, Droplet, Flame, Laptop, MapPin, Receipt } from 'lucide-react-native';
+import { Award, Bell, CalendarDays, Clock, Droplet, FileText, Flame, Laptop, MapPin, Receipt } from 'lucide-react-native';
 import { useEffect, useState } from 'react';
 import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
 import Svg, { Circle } from 'react-native-svg';
@@ -185,7 +185,8 @@ export default function Home() {
         <Action icon={CalendarDays} tint="leave" label="Leave" onPress={() => router.push({ pathname: '/request/new', params: { kind: 'leave' } })} />
         <Action icon={Laptop} tint="info" label="WFH" onPress={() => router.push({ pathname: '/request/new', params: { kind: 'wfh' } })} />
         <Action icon={Award} tint="rose" label="Badges" onPress={() => router.push('/badges')} />
-        <Action icon={Receipt} tint="success" label="Expense" onPress={() => router.push('/expense/new')} />
+        <Action icon={Receipt} tint="danger" label="Expense" onPress={() => router.push('/expense/new')} />
+        <Action icon={FileText} tint="success" label="Policies" onPress={() => router.push('/policies')} />
       </View>
 
       <ThisMonth />
@@ -316,7 +317,7 @@ const st = StyleSheet.create({
   factText: { flex: 1, fontFamily: fonts.body, fontSize: 13, lineHeight: 19, color: colors.body2 },
   foot: { textAlign: 'center', fontSize: 12, marginTop: -6 },
   actions: { flexDirection: 'row', justifyContent: 'space-between', paddingHorizontal: 4 },
-  action: { alignItems: 'center', gap: 8, width: 72 },
+  action: { alignItems: 'center', gap: 8, width: 64 },
   actionText: { fontFamily: fonts.body, fontSize: 13, color: colors.graphite },
   tiles: { flexDirection: 'row', gap: 12 },
   allow: { flex: 1, borderRadius: radius.card, padding: space.sm, gap: 6 },

@@ -120,3 +120,11 @@ export type Feedback = {
   id: string; from_id: string; to_id: string; kind: 'praise' | 'suggestion'; text: string; created_at: string;
   giver?: Pick<Employee, 'full_name'>; receiver?: Pick<Employee, 'full_name'>;
 };
+
+// M6 policy centre (0012 + 0013)
+export type PolicyCategory = 'time_off' | 'money' | 'conduct';
+export type Policy = {
+  slug: string; title: string; body: string; category: PolicyCategory; version: number; effective_date: string; updated_at: string;
+};
+export type PolicyVersion = { slug: string; version: number; effective_date: string; created_at: string };
+export type PolicyRead = { slug: string; version: number };
