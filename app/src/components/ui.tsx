@@ -1,4 +1,5 @@
 import type { LucideIcon } from 'lucide-react-native';
+import { ChevronRight } from 'lucide-react-native';
 import type { ReactNode } from 'react';
 import {
   ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, Text, TextInput, View,
@@ -219,8 +220,14 @@ export function Segmented<T extends string>({ value, options, onChange }: {
   );
 }
 
+// A tappable row ends in a chevron so it reads as a link, not a plain list item.
 export function Row({ children, onPress, style }: { children: ReactNode; onPress?: () => void; style?: StyleProp<ViewStyle> }) {
-  const body = <View style={[s.row, style]}>{children}</View>;
+  const body = onPress ? (
+    <View style={[s.row, style]}>
+      <View style={s.rowInner}>{children}</View>
+      <ChevronRight color={colors.muted} size={18} />
+    </View>
+  ) : <View style={[s.row, style]}>{children}</View>;
   return onPress ? (
     <Pressable onPress={onPress} accessibilityRole="button" style={({ pressed }) => pressed && { opacity: 0.6 }}>{body}</Pressable>
   ) : body;
@@ -257,4 +264,6 @@ export const s = StyleSheet.create({
   segOn: { backgroundColor: colors.white, ...shadow.card, shadowOpacity: 0.08, elevation: 2 },
   segText: { fontFamily: fonts.body, fontSize: 14, color: colors.navy },
   row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingVertical: 14, borderBottomWidth: 1, borderBottomColor: colors.divider, gap: 12 },
+  rowInner: { flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
+  rowLabel: { fontFamily: fonts.strong, fontSize: 15, color: colors.navy },
 });

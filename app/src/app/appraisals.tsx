@@ -30,13 +30,13 @@ export default function Appraisals() {
   return (
     <Screen refreshing={q.isRefetching} onRefresh={() => { q.refetch(); cycles.refetch(); }}>
       <View style={[ui.card, { paddingVertical: 4 }]}>
-        <Row onPress={() => router.push('/goals')}><Body>My goals</Body><Body muted>Agree · progress</Body></Row>
-        <Row onPress={() => router.push('/checkins')}><Body>1:1 check-ins</Body><Body muted>Monthly notes</Body></Row>
+        <Row onPress={() => router.push('/goals')}><Body style={ui.rowLabel}>My goals</Body><Body muted>Agree · progress</Body></Row>
+        <Row onPress={() => router.push('/checkins')}><Body style={ui.rowLabel}>1:1 check-ins</Body><Body muted>Monthly notes</Body></Row>
         <Row onPress={() => router.push('/feedback')} style={!showTeam ? { borderBottomWidth: 0 } : undefined}>
-          <Body>Feedback</Body><Body muted>Praise · suggestions</Body>
+          <Body style={ui.rowLabel}>Feedback</Body><Body muted>Praise · suggestions</Body>
         </Row>
         {showTeam && (
-          <Row onPress={() => router.push('/team-goals')} style={{ borderBottomWidth: 0 }}><Body>Team goals</Body><Body muted>Completion</Body></Row>
+          <Row onPress={() => router.push('/team-goals')} style={{ borderBottomWidth: 0 }}><Body style={ui.rowLabel}>Team goals</Body><Body muted>Completion</Body></Row>
         )}
       </View>
 

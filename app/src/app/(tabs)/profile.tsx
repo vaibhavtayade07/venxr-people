@@ -21,23 +21,23 @@ export default function MyProfile() {
       <View style={[ui.card, { paddingVertical: 4, marginTop: 16 }]}>
         {isManagerOrAdmin(me, Boolean(hasReports)) && (
           <Row onPress={() => router.push('/finance')}>
-            <Body>Finance desk</Body><Body muted>Team claims</Body>
+            <Body style={ui.rowLabel}>Finance desk</Body><Body muted>Team claims</Body>
           </Row>
         )}
         <Row onPress={() => router.push('/appraisals')}>
-          <Body>Goals & appraisals</Body><Body muted>Performance</Body>
+          <Body style={ui.rowLabel}>Goals & appraisals</Body><Body muted>Performance</Body>
         </Row>
         <Row onPress={() => router.push('/holidays')}>
-          <Body>Company holidays</Body><Body muted>View</Body>
+          <Body style={ui.rowLabel}>Company holidays</Body><Body muted>View</Body>
         </Row>
         <Row onPress={() => router.push('/org')}>
-          <Body>Org chart</Body><Body muted>Who reports to whom</Body>
+          <Body style={ui.rowLabel}>Org chart</Body><Body muted>Who reports to whom</Body>
         </Row>
         <Row onPress={() => router.push('/policies')}>
-          <Body>Policies</Body><Body muted>HR documents</Body>
+          <Body style={ui.rowLabel}>Policies</Body><Body muted>HR documents</Body>
         </Row>
         <Row onPress={() => router.push('/policy-bot')} style={{ borderBottomWidth: 0 }}>
-          <Body>Ask Pipo</Body><Body muted>HR policy chat</Body>
+          <Body style={ui.rowLabel}>Ask Pipo</Body><Body muted>HR policy chat</Body>
         </Row>
       </View>
       <View style={{ height: 24 }} />
