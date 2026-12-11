@@ -42,7 +42,7 @@ export default function PolicyReader() {
 
       <Pressable onPress={() => router.push('/policy-bot')} accessibilityRole="button" style={st.ask}>
         <MessageCircleQuestion color={colors.link} size={18} />
-        <Text style={st.askText}>Ask a question about this policy</Text>
+        <Text style={st.askText}>Ask Pipo about this policy</Text>
       </Pressable>
 
       <Card>

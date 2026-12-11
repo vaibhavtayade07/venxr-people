@@ -4,7 +4,8 @@ import { useQuery } from '@tanstack/react-query';
 import { type ComponentRef, useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, KeyboardAvoidingView, Platform, Pressable, ScrollView, Text, TextInput, View } from 'react-native';
 
-import { Empty, ErrorText, s } from '../components/ui';
+import { PipoMark } from '../components/Pipo';
+import { ErrorText, s } from '../components/ui';
 import { useMe } from '../lib/auth';
 import { errorMessage, supabase } from '../lib/supabase';
 import { colors, radius, space } from '../theme';
@@ -82,7 +83,17 @@ export default function PolicyBot() {
     <KeyboardAvoidingView style={s.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined} keyboardVerticalOffset={100}>
       <ScrollView ref={scroll} contentContainerStyle={{ padding: space.sm, gap: space.xs }}
         onContentSizeChange={() => scroll.current?.scrollToEnd({ animated: true })} keyboardShouldPersistTaps="handled">
-        {!turns.length && <Empty text="Ask about leave, WFH or any company policy. Answers come from HR's policy documents." />}
+        {!turns.length && (
+          <View style={{ alignItems: 'center', gap: space.xs, paddingVertical: space.lg }}>
+            <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.navy, alignItems: 'center', justifyContent: 'center' }}>
+              <PipoMark size={40} />
+            </View>
+            <Text style={[s.h2, { marginBottom: 0 }]}>Hi, I'm Pipo</Text>
+            <Text style={[s.body, s.muted, { textAlign: 'center' }]}>
+              Ask me about leave, WFH or any company policy. I answer from HR's policy documents.
+            </Text>
+          </View>
+        )}
         {turns.map((t, i) => {
           const me = t.role === 'user';
           return (

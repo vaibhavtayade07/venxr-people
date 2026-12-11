@@ -11,6 +11,7 @@ import { useMe } from '../../lib/auth';
 import { greeting, hmm, longDateLabel, minutesBetween, timeIst, todayIst } from '../../lib/format';
 import { BirthdayBanner, MissedCheckoutBanner, useRecentAttendance, useStreak, WeekStrip } from '../../components/AttendanceExtras';
 import { RequestRow } from '../../components/RequestRow';
+import { PipoButton } from '../../components/Pipo';
 import { getFix, LocationError, openSettings } from '../../lib/geo';
 import {
   useCheckIn, useCheckOut, useConsent, useHasReports, useMyMenstrualIds, useMyRequests, useNotifications, useTeamAttendance,
@@ -118,6 +119,7 @@ export default function Home() {
   );
 
   return (
+    <View style={{ flex: 1 }}>
     <Screen hero={hero} refreshing={refreshing} onRefresh={onRefresh}>
       <View style={st.attCard}>
         <View style={st.attHead}>
@@ -193,7 +195,10 @@ export default function Home() {
       <RecentRequests />
       <BirthdayBanner />
       <TeamToday />
+      <View style={{ height: 48 }} />
     </Screen>
+    <PipoButton />
+    </View>
   );
 }
 

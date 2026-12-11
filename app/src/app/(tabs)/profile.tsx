@@ -34,7 +34,7 @@ export default function MyProfile() {
           <Body>Policies</Body><Body muted>HR documents</Body>
         </Row>
         <Row onPress={() => router.push('/policy-bot')} style={{ borderBottomWidth: 0 }}>
-          <Body>Ask HR policy</Body><Body muted>Chat</Body>
+          <Body>Ask Pipo</Body><Body muted>HR policy chat</Body>
         </Row>
       </View>
       <View style={{ height: 24 }} />

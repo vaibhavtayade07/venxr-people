@@ -15,6 +15,7 @@ export const colors = {
   emerald: '#12B981', // success dot
   coral: '#FF6B4A', // count badges, unread dot
   amber: '#F59E0B', // warning dot
+  sunflower: '#FFD23F', // Pipo, the yellow bird (policy assistant), on navy only
   lilac: '#EDE7FF', // badges and recognition (background)
   lilacDot: '#C4B5FD', // leave dot on navy
   white: '#FFFFFF',
