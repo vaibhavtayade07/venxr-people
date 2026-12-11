@@ -100,16 +100,16 @@ begin
     assert sqlerrm like 'Mock location%', sqlerrm;
   end;
 
-  -- 5. outside radius (≈ 500 m away) refused with distance
+  -- 5. outside the square (≈ 500 m north, half-side 150) refused with the distance past its edge
   begin
     perform check_in(18.5249, 73.8567, 10, false);
     raise exception 'FAIL: outside geofence accepted';
   exception when others then
-    assert sqlerrm like 'You are 5__ m from T Office office', sqlerrm;
+    assert sqlerrm like 'You are 3__ m outside the T Office office area', sqlerrm;
   end;
 
-  -- 6. inside radius + capped accuracy allowance: 180 m away, accuracy 100 → allowance 50 → 200 m limit
-  select * into a from check_in(18.52202, 73.8567, 100, false);
+  -- 6. a square, not a circle: 140 m north and 140 m east (≈ 198 m away, outside a 150 m circle) is inside
+  select * into a from check_in(18.521659, 73.858028, 10, false);
   assert a.mode = 'office' and a.check_out_at is null, 'check-in inside';
 
   -- 7. second check-in same day refused
