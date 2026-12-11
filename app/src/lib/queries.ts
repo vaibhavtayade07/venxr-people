@@ -405,6 +405,18 @@ export function useBirthdaysToday() {
   });
 }
 
+// Active colleagues with a birthday in a month ('MM'), for the Home calendar.
+export function useBirthdaysInMonth(mm: string) {
+  return useQuery({
+    queryKey: ['birthdays', 'month', mm],
+    queryFn: () =>
+      unwrap<Pick<Employee, 'id' | 'full_name' | 'birthday'>[]>(
+        supabase.from('employees').select('id, full_name, birthday').like('birthday', `${mm}-%`).eq('is_active', true),
+      ),
+    staleTime: 60 * 60000,
+  });
+}
+
 export function useHasReports() {
   const me = useMe();
   return useQuery({

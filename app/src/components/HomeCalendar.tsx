@@ -4,11 +4,12 @@ import { useState } from 'react';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 
 import { addDays, isoDow, rangeLabel, todayIst } from '../lib/format';
-import { useHolidays, useMyMenstrualIds, useMyRequests } from '../lib/queries';
+import { useAttendanceRange, useBirthdaysInMonth, useHolidays, useMyMenstrualIds, useMyRequests } from '../lib/queries';
 import { colors, fonts, radius, space, tints } from '../theme';
 import { Card, Section } from './ui';
 
-// Month calendar for Home: company holidays plus the caller's own leave and WFH (approved and pending).
+// Month calendar for Home: company holidays, the caller's own leave and WFH (approved and pending),
+// their check-in days (dot under the date) and colleagues' birthdays.
 type Kind = 'holiday' | 'leave' | 'menstrual' | 'wfh';
 const TINT: Record<Kind, keyof typeof tints> = { holiday: 'warning', leave: 'leave', menstrual: 'rose', wfh: 'info' };
 const LABEL: Record<Kind, string> = { holiday: 'Holiday', leave: 'Leave', menstrual: 'Menstrual WFH', wfh: 'WFH' };
@@ -16,7 +17,8 @@ const RANK: Record<Kind, number> = { holiday: 0, leave: 1, menstrual: 2, wfh: 3 
 const DOW = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
 
 type Mark = { kind: Kind; pending: boolean; label: string };
-type Item = { key: string; start: string; end: string; kind: Kind; pending: boolean; title: string; id?: string };
+type Item = { key: string; start: string; end: string; kind: Kind | 'birthday'; pending: boolean; title: string; href?: string };
+const dotColor = (k: Item['kind']) => (k === 'birthday' ? colors.peach : tints[TINT[k]].fg);
 
 export function HomeCalendar() {
   const today = todayIst();
@@ -30,6 +32,9 @@ export function HomeCalendar() {
   const days = new Date(Date.UTC(y, m, 0)).getUTCDate();
   const last = `${month}-${String(days).padStart(2, '0')}`;
   const holidayDays = new Set((holidays.data ?? []).map((h) => h.day));
+  const attendance = useAttendanceRange(first, last);
+  const birthdays = useBirthdaysInMonth(month.slice(5));
+  const worked = new Map((attendance.data ?? []).map((a) => [a.work_date, a]));
 
   const items: Item[] = [];
   for (const h of holidays.data ?? []) {
@@ -40,17 +45,23 @@ export function HomeCalendar() {
     const kind: Kind = r.kind === 'leave' ? 'leave' : menstrualIds.data?.has(r.id) ? 'menstrual' : 'wfh';
     const name = kind === 'leave' ? `${r.leave_type?.name ?? ''} leave`.trim() : LABEL[kind];
     const half = r.day_part === 'full' ? '' : ' · Half day';
-    items.push({ key: r.id, id: r.id, start: r.start_date, end: r.end_date, kind, pending: r.status === 'pending', title: name + half });
+    items.push({ key: r.id, href: `/request/${r.id}`, start: r.start_date, end: r.end_date, kind, pending: r.status === 'pending', title: name + half });
   }
-  items.sort((a, b) => a.start.localeCompare(b.start) || RANK[a.kind] - RANK[b.kind]);
+  for (const b of birthdays.data ?? []) {
+    const d = `${y}-${b.birthday}`;
+    if (d <= last) items.push({ key: `b${b.id}`, href: `/profile/${b.id}`, start: d, end: d, kind: 'birthday', pending: false, title: `${b.full_name.split(' ')[0]}'s birthday` });
+  }
+  const bdays = new Set(items.filter((i) => i.kind === 'birthday').map((i) => i.start));
+  items.sort((a, b) => a.start.localeCompare(b.start) || (a.kind === 'birthday' ? 9 : RANK[a.kind]) - (b.kind === 'birthday' ? 9 : RANK[b.kind]));
 
   // Day marks. Leave and WFH count only working days (Mon–Fri, not holidays), as the server does.
   const marks = new Map<string, Mark>();
   for (const it of items) {
     for (let d = it.start < first ? first : it.start; d <= it.end && d <= last; d = addDays(d, 1)) {
+      if (it.kind === 'birthday') break;
       if (it.kind !== 'holiday' && (isoDow(d) > 5 || holidayDays.has(d))) continue;
       const cur = marks.get(d);
-      if (!cur || RANK[it.kind] < RANK[cur.kind]) marks.set(d, { kind: it.kind, pending: it.pending, label: it.title });
+      if (!cur || RANK[it.kind] < RANK[cur.kind]) marks.set(d, { kind: it.kind as Kind, pending: it.pending, label: it.title });
     }
   }
 
@@ -63,7 +74,7 @@ export function HomeCalendar() {
     setMonth(d.toISOString().slice(0, 7));
   };
   const title = new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en-IN', { timeZone: 'UTC', month: 'long', year: 'numeric' });
-  const used = new Set(items.map((i) => i.kind));
+  const used = new Set(items.map((i) => i.kind).filter((k): k is Kind => k !== 'birthday'));
 
   return (
     <>
@@ -88,9 +99,12 @@ export function HomeCalendar() {
             const mk = marks.get(d);
             const t = mk ? tints[TINT[mk.kind]] : null;
             const isToday = d === today;
+            const a = worked.get(d);
+            const inColor = a ? (a.auto_closed && !a.regularised ? colors.amber : a.mode === 'wfh' ? colors.sky : colors.emerald) : null;
+            const inText = a ? (a.auto_closed && !a.regularised ? ', missed check-out' : a.mode === 'wfh' ? ', worked from home' : ', in office') : '';
             return (
               <View key={d} style={st.cell} accessible
-                accessibilityLabel={`${Number(d.slice(8))}${isToday ? ', today' : ''}${mk ? `, ${mk.label}${mk.pending ? ', pending' : ''}` : ''}`}>
+                accessibilityLabel={`${Number(d.slice(8))}${isToday ? ', today' : ''}${mk ? `, ${mk.label}${mk.pending ? ', pending' : ''}` : ''}${inText}${bdays.has(d) ? ', birthday' : ''}`}>
                 <View style={[
                   st.day,
                   t && (mk!.pending ? { borderWidth: 1.5, borderStyle: 'dashed', borderColor: t.fg } : { backgroundColor: t.bg }),
@@ -100,12 +114,16 @@ export function HomeCalendar() {
                     {Number(d.slice(8))}
                   </Text>
                 </View>
+                <View style={st.dots}>
+                  {inColor && <View style={[st.mini, { backgroundColor: inColor }]} />}
+                  {bdays.has(d) && <View style={[st.mini, { backgroundColor: colors.peach }]} />}
+                </View>
               </View>
             );
           })}
         </View>
 
-        {used.size > 0 && (
+        {(used.size > 0 || worked.size > 0) && (
           <View style={st.legend}>
             {(Object.keys(LABEL) as Kind[]).filter((k) => used.has(k)).map((k) => (
               <View key={k} style={st.legendItem}>
@@ -113,6 +131,10 @@ export function HomeCalendar() {
                 <Text style={st.legendText}>{LABEL[k]}</Text>
               </View>
             ))}
+            {[...worked.values()].some((a) => a.mode !== 'wfh') && <Legend color={colors.emerald} text="In office" />}
+            {[...worked.values()].some((a) => a.mode === 'wfh') && <Legend color={colors.sky} text="Worked from home" />}
+            {[...worked.values()].some((a) => a.auto_closed && !a.regularised) && <Legend color={colors.amber} text="Missed check-out" />}
+            {bdays.size > 0 && <Legend color={colors.peach} text="Birthday" />}
             {items.some((i) => i.pending) && (
               <View style={st.legendItem}>
                 <View style={[st.dot, st.dotPending]} />
@@ -123,18 +145,18 @@ export function HomeCalendar() {
         )}
 
         {items.length === 0 ? (
-          <Text style={st.empty}>No holidays, leave or WFH this month.</Text>
+          <Text style={st.empty}>No holidays, leave, WFH or birthdays this month.</Text>
         ) : (
           items.map((it) => {
             const row = (
               <>
-                <View style={[st.dot, { backgroundColor: tints[TINT[it.kind]].fg }]} />
+                <View style={[st.dot, { backgroundColor: dotColor(it.kind) }]} />
                 <Text style={st.when}>{rangeLabel(it.start, it.end)}</Text>
                 <Text style={st.what} numberOfLines={1}>{it.title}{it.pending ? ' · Pending' : ''}</Text>
               </>
             );
-            return it.id ? (
-              <Pressable key={it.key} style={st.row} accessibilityRole="link" onPress={() => router.push(`/request/${it.id}`)}>{row}</Pressable>
+            return it.href ? (
+              <Pressable key={it.key} style={st.row} accessibilityRole="link" onPress={() => router.push(it.href as never)}>{row}</Pressable>
             ) : (
               <View key={it.key} style={st.row}>{row}</View>
             );
@@ -145,20 +167,31 @@ export function HomeCalendar() {
   );
 }
 
+function Legend({ color, text }: { color: string; text: string }) {
+  return (
+    <View style={st.legendItem}>
+      <View style={[st.dot, { backgroundColor: color }]} />
+      <Text style={st.legendText}>{text}</Text>
+    </View>
+  );
+}
+
 const st = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginBottom: space.sm },
   month: { fontFamily: fonts.strong, fontSize: 16, color: colors.navy },
   grid: { flexDirection: 'row', flexWrap: 'wrap' },
   dow: { width: `${100 / 7}%`, textAlign: 'center', fontFamily: fonts.subheading, fontSize: 12, color: colors.body2, paddingBottom: 6 },
   weekend: { color: colors.body2, opacity: 0.6 },
-  cell: { width: `${100 / 7}%`, height: 42, alignItems: 'center', justifyContent: 'center' },
-  day: { width: 36, height: 36, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
+  cell: { width: `${100 / 7}%`, height: 46, alignItems: 'center', justifyContent: 'center' },
+  day: { width: 34, height: 34, borderRadius: radius.pill, alignItems: 'center', justifyContent: 'center' },
   today: { borderWidth: 2, borderColor: colors.navy, borderStyle: 'solid' },
   num: { fontFamily: fonts.body, fontSize: 14, color: colors.graphite },
   legend: { flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: space.sm, paddingTop: space.sm, borderTopWidth: 1, borderTopColor: colors.line },
   legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   legendText: { fontFamily: fonts.body, fontSize: 12, color: colors.body2 },
   dot: { width: 8, height: 8, borderRadius: 4 },
+  dots: { flexDirection: 'row', gap: 3, height: 5, marginTop: 2 },
+  mini: { width: 5, height: 5, borderRadius: 3 },
   dotPending: { backgroundColor: 'transparent', borderWidth: 1.5, borderStyle: 'dashed', borderColor: colors.body2 },
   empty: { fontFamily: fonts.body, fontSize: 13, color: colors.body2, marginTop: space.sm },
   row: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, borderTopWidth: 1, borderTopColor: colors.line },
